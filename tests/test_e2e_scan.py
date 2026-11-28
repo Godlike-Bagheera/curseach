@@ -103,13 +103,24 @@ def test_seeded_quick_scan_finds_known_vulns(target_url):
     assert d["requests_used"] == task.budget.used
 
 
-def test_scan_cancellation(target_url):
+def test_scan_cancellation(target_url, tmp_path, monkeypatch):
+    import database
     from scanner.tasks import AccountConfig, ScanTask, scan_engine
 
+    monkeypatch.setattr(database, "DB_PATH", str(tmp_path / "cancel.db"))
+    database.init_db()
     task = ScanTask(target_url, mode="full", seed=SEED, account1=AccountConfig(username="alice", password="alice123"))
     task.cancel_event.set()  # отмена до старта
     asyncio.run(scan_engine(task))
     assert task.status == "cancelled"
+    # Вариант А: остановленный скан сохраняется в историю с частичными результатами
+    # и пометкой «скан отменён» (UI показывает «ОСТАНОВЛЕН»), а не исчезает.
+    assert task.scan_id is not None
+    saved = database.get_scan(task.scan_id)
+    assert saved is not None
+    assert saved["partial"] is True
+    assert saved["partial_reason"] == "скан отменён"
+    assert any("ОСТАНОВЛЕН" in m for m in task.logs)
 
 
 def test_small_budget_keeps_mandatory_detections(target_url, monkeypatch):

@@ -45,3 +45,30 @@ def test_report_html_requires_auth():
     client = TestClient(web_app.app)
     r = client.get("/report/html/whatever", follow_redirects=False)
     assert r.status_code in (303, 401, 403)
+
+
+def test_report_html_renders_for_cancelled_task(authed_client):
+    """Остановленный скан (вариант А): частичные результаты доступны в отчёте."""
+    task = ScanTask("http://127.0.0.1:8000", mode="quick")
+    task.status = "cancelled"
+    task.finished_at = time.time()
+    task.partial = True
+    task.partial_reason = "скан отменён"
+    task.scan_results = [
+        {
+            "level": "HIGH",
+            "type": "SQL Injection",
+            "endpoint": "/api/users/{user_id}",
+            "desc": "test",
+            "details": {"plain": "p", "recommendation": "r"},
+        }
+    ]
+    task.high_count = 1
+    task.score = 90
+    tasks[task.id] = task
+    try:
+        r = authed_client.get(f"/report/html/{task.id}")
+        assert r.status_code == 200
+        assert "ЧАСТИЧНЫЙ СКАН" in r.text
+    finally:
+        tasks.pop(task.id, None)

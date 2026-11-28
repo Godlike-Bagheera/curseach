@@ -174,7 +174,7 @@ async def get_html_report(task_id: str, request: Request, user: str = Depends(re
     task = tasks.get(task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    if task.status not in ("completed", "failed"):
+    if task.status not in ("completed", "failed", "cancelled"):
         raise HTTPException(status_code=400, detail="Scan not finished")
 
     scan_dt = datetime.datetime.fromtimestamp(task.finished_at or time.time(), datetime.timezone.utc)
@@ -205,7 +205,7 @@ async def get_json_report(task_id: str, user: str = Depends(require_admin)):
     task = tasks.get(task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    if task.status not in ("completed", "failed"):
+    if task.status not in ("completed", "failed", "cancelled"):
         raise HTTPException(status_code=400, detail="Scan not finished")
     scan_dt = datetime.datetime.fromtimestamp(task.finished_at or time.time(), datetime.timezone.utc)
     return JSONResponse(
@@ -234,7 +234,7 @@ async def get_csv_report(task_id: str, user: str = Depends(require_admin)):
     task = tasks.get(task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    if task.status not in ("completed", "failed"):
+    if task.status not in ("completed", "failed", "cancelled"):
         raise HTTPException(status_code=400, detail="Scan not finished")
 
     scan_dt = datetime.datetime.fromtimestamp(task.finished_at or time.time(), datetime.timezone.utc)
@@ -272,7 +272,7 @@ async def get_xlsx_report(task_id: str, user: str = Depends(require_admin)):
     task = tasks.get(task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    if task.status not in ("completed", "failed"):
+    if task.status not in ("completed", "failed", "cancelled"):
         raise HTTPException(status_code=400, detail="Scan not finished")
 
     scan_dt = datetime.datetime.fromtimestamp(task.finished_at or time.time(), datetime.timezone.utc)

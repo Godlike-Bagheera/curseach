@@ -607,10 +607,30 @@ body {
 .history-table .col-actions { width: 296px; text-align: center; }
 
 .history-table .url-cell {
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     color: var(--fg-dim);
 }
+.history-table .url-cell .url-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.scan-flag {
+    flex: 0 0 auto;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    padding: 1px 7px;
+    border-radius: 3px;
+    border: 1px solid currentColor;
+    white-space: nowrap;
+}
+.scan-flag-stopped { color: var(--warn); }
+.scan-flag-partial { color: var(--fg-dim); }
 
 .history-table .th-crit { color: var(--error); }
 .history-table .th-high { color: var(--purple); }

@@ -265,7 +265,7 @@ const STATUS_MAP = {
     running:   'СКАНИРОВАНИЕ',
     completed: 'ГОТОВО',
     failed:    'ОШИБКА',
-    cancelled: 'ОТМЕНЕНО',
+    cancelled: 'ОСТАНОВЛЕНО',
 };
 
 function applyScoreStyle(score) {
@@ -293,8 +293,9 @@ function setStatus(data) {
     if (reqEl && typeof data.requests_used === 'number') {
         reqEl.textContent = 'ЗАПРОСОВ ' + data.requests_used + ' / ' + (data.requests_max || '—');
     }
-    if (data.status && statusValue) {
-        statusValue.textContent = STATUS_MAP[data.status] || data.status.toUpperCase();
+    if (data.status) {
+        scanFinalStatus = data.status;
+        if (statusValue) statusValue.textContent = STATUS_MAP[data.status] || data.status.toUpperCase();
     }
 }
 
@@ -308,6 +309,7 @@ let wsReconnecting = false;
 let scanComplete = false;
 let scanInProgress = false;
 let scanCompleteToastShown = false;   // защита от двойного тоста «Проверка завершена»
+let scanFinalStatus = null;           // последний статус скана (для текста тоста)
 
 function scheduleWsReconnect() {
     if (!scanInProgress || scanComplete || !taskId) return;
@@ -366,7 +368,7 @@ function closeWebSocket() {
 function showScanCompleteToastOnce() {
     if (scanCompleteToastShown) return;
     scanCompleteToastShown = true;
-    showToast('Проверка завершена ✓');
+    showToast(scanFinalStatus === 'cancelled' ? 'Скан остановлен' : 'Проверка завершена ✓');
 }
 
 function handleWsEvent(data) {
@@ -770,12 +772,22 @@ async function loadHistory(page) {
                             if (r.ok) { loadHistory(); loadHistoryChart(); } else alert('Ошибка удаления');
                         } catch (e) { alert('Ошибка: ' + e.message); }
                     } });
+                const targetCell = el('td', { className: 'col-target url-cell', title: s.target_url }, [
+                    el('span', { className: 'url-text', text: s.target_url }),
+                ]);
+                if (s.partial_reason === 'скан отменён') {
+                    targetCell.appendChild(el('span', { className: 'scan-flag scan-flag-stopped', text: 'ОСТАНОВЛЕН',
+                        title: 'Скан остановлен пользователем — показаны частичные результаты' }));
+                } else if (s.partial) {
+                    targetCell.appendChild(el('span', { className: 'scan-flag scan-flag-partial', text: 'ЧАСТИЧНЫЙ',
+                        title: s.partial_reason || 'Скан выполнен частично' }));
+                }
                 const row = el('tr', null, [
                     el('td', { className: 'col-diff diff-cell' }, [el('input', { type: 'checkbox', className: 'diff-check',
                         dataset: { id: String(s.id), target: s.target_url }, title: 'Выбрать для сравнения' })]),
                     el('td', { className: 'col-id', text: String(s.id) }),
                     el('td', { className: 'col-date', text: scanDateMsk(s), title: 'Время сканирования (МСК, UTC+3)' }),
-                    el('td', { className: 'col-target url-cell', text: s.target_url, title: s.target_url }),
+                    targetCell,
                     el('td', { className: 'col-sev' }, [sevBadge('badge-crit', s.critical)]),
                     el('td', { className: 'col-sev' }, [sevBadge('badge-high', s.high)]),
                     el('td', { className: 'col-sev' }, [sevBadge('badge-med', s.medium)]),

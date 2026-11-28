@@ -525,61 +525,69 @@ async def scan_engine(task: ScanTask):
             task.add_log(f"[ИНФО] Дедупликация: {before} → {len(task.scan_results)} находок")
         task.update_metrics()
 
+        def persist_history():
+            # Сначала сохраняем в историю, потом отправляем "complete" —
+            # иначе UI показывает «ГОТОВО», а записи в БД нет.
+            try:
+                # Самовосстановление: если процесс сканера был запущен со старым
+                # кодом (до init_db на startup) или файл БД удалён — создаём схему
+                # и повторяем сохранение. Исключение из этого места больше не должно
+                # приводить к "no such table: scans".
+                try:
+                    task.scan_id = database.save_scan(
+                        target_url=task.target_url,
+                        critical=task.critical_count,
+                        high=task.high_count,
+                        medium=task.medium_count,
+                        low=task.low_count,
+                        results=task.scan_results,
+                        mode=task.mode,
+                        partial=task.partial,
+                        partial_reason=task.partial_reason,
+                        endpoints_count=task.endpoints_count,
+                        surfaces_count=task.surfaces_count,
+                        requests_used=task.requests_used,
+                        requests_max=task.budget.max_requests if task.budget else SCAN_MAX_REQUESTS,
+                        webhook_url=task.webhook_url or "",
+                        project_id=task.project_id,
+                    )
+                except sqlite3.OperationalError:
+                    database.init_db()  # пересоздаём схему и пробуем ещё раз
+                    task.scan_id = database.save_scan(
+                        target_url=task.target_url,
+                        critical=task.critical_count,
+                        high=task.high_count,
+                        medium=task.medium_count,
+                        low=task.low_count,
+                        results=task.scan_results,
+                        mode=task.mode,
+                        partial=task.partial,
+                        partial_reason=task.partial_reason,
+                        endpoints_count=task.endpoints_count,
+                        surfaces_count=task.surfaces_count,
+                        requests_used=task.requests_used,
+                        requests_max=task.budget.max_requests if task.budget else SCAN_MAX_REQUESTS,
+                        webhook_url=task.webhook_url or "",
+                        project_id=task.project_id,
+                    )
+                task.add_log("[OK] Результаты сохранены в историю")
+            except Exception as e:
+                task.add_log(f"[ОШИБКА] Не удалось сохранить: {e}")
+
         if cancelled:
-            task.add_log("=== СКАН ОТМЕНЁН ПОЛЬЗОВАТЕЛЕМ ===")
+            # Вариант А: остановленный скан сохраняем в историю с частичными
+            # результатами и пометкой «скан отменён» (UI покажет «ОСТАНОВЛЕН»).
+            task.partial = True
+            if not task.partial_reason:
+                task.partial_reason = "скан отменён"
+            task.add_log("=== СКАН ОСТАНОВЛЕН ПОЛЬЗОВАТЕЛЕМ ===")
+            persist_history()
             task.set_status("cancelled")
             return
 
         task.set_progress(1.0)
         task.add_log(f"=== СКАНИРОВАНИЕ ЗАВЕРШЕНО (Score: {task.score}) ===")
-
-        # Сначала сохраняем в историю, потом отправляем "complete" —
-        # иначе UI показывает «ГОТОВО», а записи в БД нет.
-        try:
-            # Самовосстановление: если процесс сканера был запущен со старым
-            # кодом (до init_db на startup) или файл БД удалён — создаём схему
-            # и повторяем сохранение. Исключение из этого места больше не должно
-            # приводить к "no such table: scans".
-            try:
-                task.scan_id = database.save_scan(
-                    target_url=task.target_url,
-                    critical=task.critical_count,
-                    high=task.high_count,
-                    medium=task.medium_count,
-                    low=task.low_count,
-                    results=task.scan_results,
-                    mode=task.mode,
-                    partial=task.partial,
-                    partial_reason=task.partial_reason,
-                    endpoints_count=task.endpoints_count,
-                    surfaces_count=task.surfaces_count,
-                    requests_used=task.requests_used,
-                    requests_max=task.budget.max_requests if task.budget else SCAN_MAX_REQUESTS,
-                    webhook_url=task.webhook_url or "",
-                    project_id=task.project_id,
-                )
-            except sqlite3.OperationalError:
-                database.init_db()  # пересоздаём схему и пробуем ещё раз
-                task.scan_id = database.save_scan(
-                    target_url=task.target_url,
-                    critical=task.critical_count,
-                    high=task.high_count,
-                    medium=task.medium_count,
-                    low=task.low_count,
-                    results=task.scan_results,
-                    mode=task.mode,
-                    partial=task.partial,
-                    partial_reason=task.partial_reason,
-                    endpoints_count=task.endpoints_count,
-                    surfaces_count=task.surfaces_count,
-                    requests_used=task.requests_used,
-                    requests_max=task.budget.max_requests if task.budget else SCAN_MAX_REQUESTS,
-                    webhook_url=task.webhook_url or "",
-                    project_id=task.project_id,
-                )
-            task.add_log("[OK] Результаты сохранены в историю")
-        except Exception as e:
-            task.add_log(f"[ОШИБКА] Не удалось сохранить: {e}")
+        persist_history()
 
         if task.webhook_url:
             try:
