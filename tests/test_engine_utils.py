@@ -87,3 +87,34 @@ def test_safe_request_cancel_and_budget_and_evidence():
                 _EVIDENCE_LOG.reset(t2)
 
     asyncio.run(run())
+
+
+def test_pick_evidence_prefers_attack_over_baseline():
+    """Последним в логе может быть безобидный recheck — evidence должен быть с атакой."""
+    log = [
+        {"url": "http://t/api/items/1%27%20AND%20SLEEP(3)--", "method": "GET", "status": 200},
+        {"url": "http://t/api/items/1", "method": "GET", "status": 200},
+    ]
+    f = {
+        "endpoint": "/api/items/{id}",
+        "method": "GET",
+        "desc": "Time-based SQLi: path-параметр id (payload: 1' AND SLEEP(3)--, HTTP 200)",
+    }
+    picked = pick_evidence(log, "/api/items/{id}", f)
+    assert picked is not None and "SLEEP" in picked["url"]
+
+
+def test_pick_evidence_prefers_success_over_401():
+    """Для IDOR/BFLA доказательство — успешный чужой запрос, а не 401 анонима."""
+    log = [
+        {"url": "http://t/api/users/1", "method": "GET", "status": 200},
+        {"url": "http://t/api/users/1", "method": "GET", "status": 401},
+    ]
+    picked = pick_evidence(log, "/api/users/{id}", {"endpoint": "/api/users/{id}", "method": "GET"})
+    assert picked is not None and picked["status"] == 200
+
+
+def test_pick_evidence_legacy_last_without_finding():
+    """Без finding поведение прежнее: последний запрос к эндпоинту."""
+    log = [{"url": "http://t/api/users/1"}, {"url": "http://t/api/users/2"}]
+    assert pick_evidence(log, "/api/users/{id}")["url"].endswith("/2")

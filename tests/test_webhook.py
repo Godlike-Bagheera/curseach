@@ -1,4 +1,4 @@
-"""Webhook-уведомления: доставка, retry, сводка (ROADMAP: операционные фичи)."""
+"""Webhook-уведомления: доставка, retry, сводка."""
 
 import asyncio
 import json

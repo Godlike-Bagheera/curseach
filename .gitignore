@@ -22,6 +22,8 @@ venv.bak/
 
 # База сканера (создаётся при первом запуске)
 scans.db
+scans.db-wal
+scans.db-shm
 
 # Логи
 *.log

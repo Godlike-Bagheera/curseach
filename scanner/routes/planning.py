@@ -1,4 +1,4 @@
-"""Проекты, расписания и тренд по истории (ROADMAP: операционные фичи). Только admin."""
+"""Проекты, расписания и тренд по истории. Только admin."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool

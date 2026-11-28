@@ -1,4 +1,4 @@
-"""Per-check квоты бюджета запросов (ROADMAP: бюджет и покрытие)."""
+"""Per-check квоты бюджета запросов."""
 
 from checks.base import _CHECK_NAME, RequestBudget
 

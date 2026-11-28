@@ -32,6 +32,6 @@ pytest -q --cov=checks --cov=scanner --cov-fail-under=75
 ## Стиль
 
 - Русские подписи в UI, простые формулировки для новичков.
-- Тёмная CRT-тема, JetBrains Mono self-hosted; inline-`<script>` запрещён CSP (JS только в `/static`).
+- Тёмная CRT-тема, JetBrains Mono self-hosted; CSP запрещает inline-`<script>` без nonce: весь JS — в `/static`; исключение — скрипты диаграмм с одноразовым nonce в `chart.html` и `report_full.html`.
 - Единый источник текстов/классификации — `checks/descriptions.py` (`get_vuln_info`).
 - Коды CWE/OWASP и их маппинги — канон, не менять без согласования.

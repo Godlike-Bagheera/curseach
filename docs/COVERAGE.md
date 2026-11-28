@@ -8,20 +8,20 @@
 | `check_xss` | `/api/echo?msg=` | всегда; HTML-эхо без экранирования |
 | `check_stored_xss` | `/api/comments` | всегда; POST→GET HTML без экранирования |
 | `check_hidden_paths` | `/admin, /.env, /backup, /metrics, /server-status` | всегда; вне OpenAPI (include_in_schema=False) |
-| `check_idor` | `/api/orders/{id}, /api/system/keys` | профиль idor_enabled |
-| `check_idor_auth` | статические эндпоинты (auth vs аноним) | профиль idor_enabled + токен |
-| `check_cross_user_idor` | `/api/orders/{order_id}` | idor_enabled + два аккаунта (alice/bob) |
+| `check_idor` | `/api/orders/{order_id}, /api/system/keys` | профили order_idor_enabled (orders) и idor_enabled (keys) |
+| `check_idor_auth` | `/api/system/keys` (auth vs аноним) | профиль idor_enabled + токен |
+| `check_cross_user_idor` | `/api/orders/{order_id}` | order_idor_enabled + два аккаунта (alice/bob) |
 | `check_bfla` | `/api/admin/users` | профиль bfla_enabled + два аккаунта |
 | `check_jwt_none` | `/api/reports/{report_id}` | профиль jwt_none_enabled |
 | `check_jwt_exp` | `/api/reports/{report_id}` | профиль jwt_none_enabled; истёкший exp |
 | `check_jwt_weak_secret` | `/api/jwt-weak/{item_id}` | всегда; HMAC-секрет «secret» из wordlist |
 | `check_security_headers` | `/` | рандомизированные заголовки; seed 0 → все отсутствуют |
 | `check_security_txt` | `/.well-known/security.txt` | всегда; файл отсутствует |
-| `check_sensitive_data` | `/api/system/keys` | профиль idor_enabled (AWS-ключ в ответе) |
+| `check_sensitive_data` | `/api/system/keys` | профили idor_enabled (доступ) + sensitive_enabled (AWS-ключ в ответе) |
 | `check_cors` | `/ (ACAO: *)` | всегда; CORS middleware allow_origins=* |
 | `check_rate_limiting` | `/ (50 запросов)` | всегда; rate-limit отсутствует |
 | `check_command_injection` | `/api/ping?host=` | всегда; симулированный вывод uid= (без exec) |
-| `check_error_leak` | `/api/users/{id} (невалидный ввод)` | частично; зависит от текста ошибки |
+| `check_error_leak` | `/api/users/{user_id} (невалидный ввод)` | частично; зависит от текста ошибки |
 | `check_http_only` | `http:// цель` | всегда; цель на http |
 | `check_csrf` | `/api/session/action, /api/profile` | всегда; state-changing POST без CSRF-токена |
 | `check_unsafe_methods` | `OPTIONS / (Allow: TRACE)` | всегда; TRACE в Allow |
@@ -29,7 +29,7 @@
 | `check_sca` | `/requirements.txt` | всегда; манифест с устаревшими пиннами |
 | `check_osv_sca` | `/requirements.txt → OSV API` | всегда; нужен доступ к api.osv.dev |
 | `check_captcha` | `/api/auth/login (10 неверных попыток)` | всегда; CAPTCHA/блокировки нет |
-| `check_business_logic` | `/api/orders/{id} (id=-1)` | профиль business_logic_enabled |
+| `check_business_logic` | `/api/orders/{order_id} (id=-1)` | профиль business_enabled |
 | `check_pagination` | `/api/products (250 элементов)` | всегда; limit=10000 отдаёт всё |
 | `check_tls_version` | `https-цель` | НЕ на встроенной цели (http); нужен внешний https |
 | `check_mass_assignment` | `/api/profile (role/is_admin)` | всегда; read-back подтверждает присвоение |

@@ -392,19 +392,125 @@ def _template_regex(ep: str):
     return re.compile("^" + "[^/]+".join(re.escape(p) for p in parts) + "$")
 
 
-def pick_evidence(log: list[dict] | None, endpoint: str) -> dict | None:
-    """Последний (самый релевантный) запрос к эндпоинту из лога проверки."""
+# Признаки атакующего запроса (payload-ы проверок сканера). По ним fallback-evidence
+# выбирает запрос с атакой, а не безобидный baseline/recheck к тому же эндпоинту.
+_ATTACK_MARKERS = (
+    # SQLi
+    "union",
+    "select ",
+    "sleep(",
+    "benchmark(",
+    "pg_sleep",
+    "waitfor",
+    "xp_cmdshell",
+    "1=1",
+    "1=2",
+    "' or ",
+    "' and ",
+    "'--",
+    "or '1'='1",
+    "admin'",
+    # XSS
+    "<script",
+    "onerror",
+    "alert(",
+    "javascript:",
+    "onload",
+    # Path traversal / LFI
+    "../",
+    "..\\",
+    "....//",
+    "etc/passwd",
+    "boot.ini",
+    "win.ini",
+    # Инъекции команд / шаблонов
+    "{{",
+    "${",
+    "<%",
+    ";id",
+    "|id",
+    "&whoami",
+    "$(id)",
+    "`id`",
+    # SSRF (payload в пути/запросе; хост самой цели не считается)
+    "169.254.169.254",
+    "metadata.google.internal",
+    "fd00:ec2::254",
+    "file://",
+    "gopher://",
+    "dict://",
+    "127.0.0.1",
+    "localhost",
+    "0.0.0.0",
+    # Open redirect
+    "evil.example",
+    # Mass assignment
+    '"is_admin"',
+    '"role"',
+)
+
+
+def _evidence_haystack(e: dict) -> str:
+    """URL (путь+запрос, без хоста цели) и тело запроса — для поиска признаков атаки."""
+    url = str(e.get("url", ""))
+    try:
+        parts = urllib.parse.urlsplit(url)
+        hay = urllib.parse.unquote_plus(parts.path) + " " + urllib.parse.unquote_plus(parts.query)
+    except ValueError:
+        hay = url
+    return (hay + " " + str(e.get("request_body") or "")).lower()
+
+
+def _attack_score(hay: str) -> int:
+    """Сколько признаков атаки в запросе. 0 — обычный (безобидный) запрос."""
+    score = sum(1 for m in _ATTACK_MARKERS if m in hay)
+    # Голые кавычки в пути/запросе — сильный признак инъекции: в обычных URL их нет.
+    if "'" in hay or '"' in hay:
+        score += 1
+    return score
+
+
+def pick_evidence(log: list[dict] | None, endpoint: str, finding: dict | None = None) -> dict | None:
+    """Самый релевантный запрос к эндпоинту из лога проверки.
+
+    Приоритет: запрос с payload из описания находки → запрос с признаками атаки →
+    успешный (2xx) ответ → последний по времени. Раньше брался просто последний
+    запрос, и в отчёт мог попасть безобидный baseline вместо атакующего запроса.
+    """
     if not log or not endpoint:
         return None
     rx = _template_regex(endpoint)
-    best = None
+    matches = []
     for e in log:
         try:
             path = urllib.parse.urlparse(e.get("url", "")).path
         except (ValueError, AttributeError):
             continue
         if path == endpoint or rx.match(path):
-            best = e
+            matches.append(e)
+    if not matches:
+        return None
+    if finding and finding.get("method"):
+        same_method = [e for e in matches if str(e.get("method", "")).upper() == str(finding["method"]).upper()]
+        if same_method:
+            matches = same_method
+    payload_hint = None
+    if finding:
+        m = re.search(r"payload:?\s*([^,)]+)", str(finding.get("desc", "")))
+        if m:
+            payload_hint = m.group(1).strip().lower()
+    best = None
+    best_key = None
+    for e in matches:
+        hay = _evidence_haystack(e)
+        status = e.get("status") or 0
+        key = (
+            1 if payload_hint and payload_hint in hay else 0,
+            _attack_score(hay),
+            1 if 200 <= status < 300 else 0,
+        )
+        if best_key is None or key >= best_key:
+            best, best_key = e, key
     return best
 
 
@@ -416,7 +522,7 @@ def enrich_findings(findings: list[dict], log: list[dict] | None = None) -> list
         if not f.get("confidence"):
             f["confidence"] = default_confidence(f)
         if not f.get("evidence") and log:
-            picked = pick_evidence(log, f.get("endpoint", ""))
+            picked = pick_evidence(log, f.get("endpoint", ""), f)
             if picked:
                 f["evidence"] = picked
         if f.get("evidence"):

@@ -26,17 +26,27 @@ _LEVEL_ORDER = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
 
 
 def _sanitize_formulas(ws) -> None:
-    """XLSX formula injection: экранируем строки, начинающиеся с = + - @ / TAB / CR."""
+    """Защита от formula injection в XLSX — без видимых апострофов.
+
+    В нативном XLSX исполняются только ячейки-формулы (data_type 'f');
+    openpyxl сам помечает строки, начинающиеся с '=', как формулы — поэтому
+    такие значения принудительно остаются текстом (data_type 's').
+    Апостроф-префикс, как в CSV, здесь не нужен: он не экранирует формулу
+    в файле, а лишь портит вид ячеек (например, «-» превращалось в «'-»).
+    """
     for row in ws.iter_rows():
         for cell in row:
             v = cell.value
             if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r"):
-                cell.value = "'" + v
+                cell.data_type = "s"
 
 
+# Палитра уровней риска — единая для всех отчётов (PDF/HTML/диаграммы):
+# CRITICAL красный, HIGH оранжевый, MEDIUM янтарный, LOW зелёный.
+# Здесь — светлая подложка + затемнённый текст того же оттенка.
 _LEVEL_COLORS = {
     "CRITICAL": ("FBE9E7", "B3261E"),
-    "HIGH": ("F4E6F8", "7A1FA2"),
+    "HIGH": ("FDEEE3", "C2410C"),
     "MEDIUM": ("FDF0DC", "B87300"),
     "LOW": ("E6F3EA", "1B6E2F"),
 }
@@ -96,14 +106,14 @@ def generate_xlsx(
     scan_str = scan_dt.strftime("%Y-%m-%d %H:%M:%S")
 
     # ---- Заголовок ----
-    ws.merge_cells("A1:F1")
+    ws.merge_cells("A1:L1")
     cell_a1 = ws["A1"]
     cell_a1.value = "Отчёт об аудите безопасности API"
     cell_a1.font = title_font
     cell_a1.alignment = Alignment(horizontal="left", vertical="center")
     ws.row_dimensions[1].height = 24
 
-    ws.merge_cells("A2:F2")
+    ws.merge_cells("A2:L2")
     cell_a2 = ws["A2"]
     cell_a2.value = f"Сформирован: {scan_str} (МСК)   |   Система: DevSecOps Scanner"
     cell_a2.font = Font(name="Calibri", size=10, color="666666")
@@ -120,19 +130,16 @@ def generate_xlsx(
         ("Оценка безопасности", f"{score} / 100"),
     ]
     for key, value in meta_rows:
-        ws.append([key, value])
+        # Ключ — в объединённых A:C, значение — в D:L (колонка A узкая, под «№»).
+        ws.append([key, None, None, value])
         row = ws.max_row
+        ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=3)
+        ws.merge_cells(start_row=row, start_column=4, end_row=row, end_column=12)
         c1 = ws.cell(row=row, column=1)
         c1.font = bold_font
         c1.alignment = left_top
-        c2 = ws.cell(row=row, column=2)
+        c2 = ws.cell(row=row, column=4)
         c2.alignment = left_top
-        ws.merge_cells(
-            start_row=row,
-            start_column=2,
-            end_row=row,
-            end_column=6,
-        )
 
     ws.append([])
 
@@ -140,9 +147,10 @@ def generate_xlsx(
     ws.append(["СВОДКА"])
     ws.cell(row=ws.max_row, column=1).font = h1_font
 
-    ws.append(["Уровень", "Количество"])
+    ws.append(["Уровень", None, "Количество"])
     sum_header_row = ws.max_row
-    for col in (1, 2):
+    ws.merge_cells(start_row=sum_header_row, start_column=1, end_row=sum_header_row, end_column=2)
+    for col in (1, 2, 3):
         c = ws.cell(row=sum_header_row, column=col)
         c.font = header_font
         c.fill = header_fill
@@ -156,27 +164,32 @@ def generate_xlsx(
         ("LOW", low),
     ]
     for level_key, count in summary_data:
-        ws.append([_LEVEL_RU[level_key], count])
+        ws.append([_LEVEL_RU[level_key], None, count])
         row = ws.max_row
+        ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=2)
         c1 = ws.cell(row=row, column=1)
         c2 = ws.cell(row=row, column=2)
-        c1.border = border
-        c2.border = border
-        c2.alignment = center
+        c3 = ws.cell(row=row, column=3)
+        for c in (c1, c2, c3):
+            c.border = border
+        c3.alignment = center
         bg, fg = _LEVEL_COLORS[level_key]
-        c1.fill = PatternFill(fill_type="solid", fgColor=bg)
+        for c in (c1, c2):
+            c.fill = PatternFill(fill_type="solid", fgColor=bg)
         c1.font = Font(name="Calibri", bold=True, color=fg)
 
     total = critical + high + medium + low
-    ws.append(["Всего", total])
+    ws.append(["Всего", None, total])
     row = ws.max_row
+    ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=2)
     c1 = ws.cell(row=row, column=1)
     c2 = ws.cell(row=row, column=2)
+    c3 = ws.cell(row=row, column=3)
     c1.font = bold_font
-    c2.font = bold_font
-    c1.border = border
-    c2.border = border
-    c2.alignment = center
+    c3.font = bold_font
+    for c in (c1, c2, c3):
+        c.border = border
+    c3.alignment = center
 
     ws.append([])
 
@@ -263,19 +276,25 @@ def generate_xlsx(
 
     # ---- Ширина колонок ----
     fixed_widths = {
-        "A": 28,
-        "B": 22,
-        "C": 26,
-        "D": 32,
-        "E": 60,
-        "F": 55,
+        "A": 6,  # №
+        "B": 16,  # Уровень
+        "C": 30,  # Тип
+        "D": 10,  # Метод
+        "E": 42,  # Эндпоинт
+        "F": 16,  # Параметр
+        "G": 13,  # Уверенность
+        "H": 20,  # CWE
+        "I": 22,  # OWASP API
+        "J": 60,  # Описание
+        "K": 60,  # Рекомендация
+        "L": 50,  # Evidence
     }
     for col_letter, width in fixed_widths.items():
         ws.column_dimensions[col_letter].width = width
 
     # ---- Заморозка шапки + автофильтр ----
     ws.freeze_panes = f"A{tbl_header_row + 1}"
-    ws.auto_filter.ref = f"A{tbl_header_row}:F{ws.max_row}"
+    ws.auto_filter.ref = f"A{tbl_header_row}:L{ws.max_row}"
 
     # ---- Сохранение ----
     _sanitize_formulas(ws)
@@ -321,7 +340,6 @@ def generate_history_xlsx(scans: list[dict[str, Any]]) -> bytes | None:
     ws.title = "История"
 
     title_font = Font(name="Calibri", bold=True, size=14, color="111111")
-    Font(name="Calibri", bold=True)
     header_font = Font(name="Calibri", bold=True, color="FFFFFF")
     header_fill = PatternFill(fill_type="solid", fgColor="1A1A1A")
     center = Alignment(horizontal="center", vertical="center")
@@ -411,7 +429,7 @@ def generate_history_xlsx(scans: list[dict[str, Any]]) -> bytes | None:
             elif score >= 50:
                 score_cell.font = Font(name="Calibri", bold=True, color="B87300")
             elif score >= 20:
-                score_cell.font = Font(name="Calibri", bold=True, color="7A1FA2")
+                score_cell.font = Font(name="Calibri", bold=True, color="C2410C")
             else:
                 score_cell.font = Font(name="Calibri", bold=True, color="B3261E")
 

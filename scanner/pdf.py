@@ -231,10 +231,10 @@ def make_donut_svg(critical: int, high: int, medium: int, low: int, size: int = 
     import math
 
     parts = [
-        ("Критические", critical, "#da3633"),
-        ("Высокие", high, "#f0883e"),
-        ("Средние", medium, "#d29922"),
-        ("Низкие", low, "#3fb950"),
+        ("Критические", critical, "#e5484d"),
+        ("Высокие", high, "#f76b15"),
+        ("Средние", medium, "#ffc531"),
+        ("Низкие", low, "#46a758"),
     ]
     total = sum(v for _, v, _ in parts)
     cx = size * 0.52

@@ -220,7 +220,7 @@ coverage, smoke-import. Отдельный workflow **Security Scan** скани
 - `main.py` — уязвимая цель (FastAPI), профиль уязвимостей рандомизируется на скан (или фиксируется seed-ом)
 - `scanner/` — веб-приложение сканера: `app`, `config`, `security` (anti-SSRF/сессии), `tasks` (движок),
   `reporting`, `pdf` (Playwright), `vuln_guide` (справочник `/vulns`), `routes/` (auth/scan/history/misc)
-- `checks/` — 27 файлов проверок (34 отдельных проверки) + поверхности атаки из OpenAPI (`surface.py`),
+- `checks/` — 16 файлов проверок (34 отдельных проверки) + поверхности атаки из OpenAPI (`surface.py`),
   описания и CWE/OWASP (`descriptions.py`)
 - `scripts/self_scan.py` — self-scan для CI (SARIF)
 - `templates/` — index, login, `vulns` (справочник), отчёты и диаграмма

@@ -1,4 +1,4 @@
-"""Supply-chain: digest base-image + pip --require-hashes (ROADMAP: прочее)."""
+"""Supply-chain: digest base-image + pip --require-hashes."""
 
 import os
 import re
