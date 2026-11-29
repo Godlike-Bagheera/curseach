@@ -190,10 +190,10 @@ def _sanitize_resources(html_str: str) -> str:
 # ---------- SVG-диаграмма вместо Canvas ----------
 
 _LEVEL_COLORS = {
-    "CRITICAL": "#e5484d",
-    "HIGH": "#f76b15",
-    "MEDIUM": "#ffc531",
-    "LOW": "#46a758",
+    "CRITICAL": "#ff0044",
+    "HIGH": "#d500f9",
+    "MEDIUM": "#ffb300",
+    "LOW": "#00ff41",
 }
 
 _LEVEL_RU = {
@@ -231,10 +231,10 @@ def make_donut_svg(critical: int, high: int, medium: int, low: int, size: int = 
     import math
 
     parts = [
-        ("Критические", critical, "#e5484d"),
-        ("Высокие", high, "#f76b15"),
-        ("Средние", medium, "#ffc531"),
-        ("Низкие", low, "#46a758"),
+        ("Критические", critical, "#ff0044"),
+        ("Высокие", high, "#d500f9"),
+        ("Средние", medium, "#ffb300"),
+        ("Низкие", low, "#00ff41"),
     ]
     total = sum(v for _, v, _ in parts)
     cx = size * 0.52

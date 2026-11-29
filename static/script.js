@@ -776,10 +776,10 @@ async function loadHistory(page) {
                     el('span', { className: 'url-text', text: s.target_url }),
                 ]);
                 if (s.partial_reason === 'скан отменён') {
-                    targetCell.appendChild(el('span', { className: 'scan-flag scan-flag-stopped', text: 'ОСТАНОВЛЕН',
+                    targetCell.appendChild(el('span', { className: 'scan-flag scan-flag-stopped', text: '(ОСТАНОВЛЕН)',
                         title: 'Скан остановлен пользователем — показаны частичные результаты' }));
                 } else if (s.partial) {
-                    targetCell.appendChild(el('span', { className: 'scan-flag scan-flag-partial', text: 'ЧАСТИЧНЫЙ',
+                    targetCell.appendChild(el('span', { className: 'scan-flag scan-flag-partial', text: '(ЧАСТИЧНЫЙ)',
                         title: s.partial_reason || 'Скан выполнен частично' }));
                 }
                 const row = el('tr', null, [

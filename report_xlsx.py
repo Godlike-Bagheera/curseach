@@ -42,11 +42,11 @@ def _sanitize_formulas(ws) -> None:
 
 
 # Палитра уровней риска — единая для всех отчётов (PDF/HTML/диаграммы):
-# CRITICAL красный, HIGH оранжевый, MEDIUM янтарный, LOW зелёный.
+# CRITICAL красный, HIGH пурпурный, MEDIUM янтарный, LOW зелёный (как на сайте).
 # Здесь — светлая подложка + затемнённый текст того же оттенка.
 _LEVEL_COLORS = {
     "CRITICAL": ("FBE9E7", "B3261E"),
-    "HIGH": ("FDEEE3", "C2410C"),
+    "HIGH": ("F4E6F8", "7A1FA2"),
     "MEDIUM": ("FDF0DC", "B87300"),
     "LOW": ("E6F3EA", "1B6E2F"),
 }
@@ -429,7 +429,7 @@ def generate_history_xlsx(scans: list[dict[str, Any]]) -> bytes | None:
             elif score >= 50:
                 score_cell.font = Font(name="Calibri", bold=True, color="B87300")
             elif score >= 20:
-                score_cell.font = Font(name="Calibri", bold=True, color="C2410C")
+                score_cell.font = Font(name="Calibri", bold=True, color="7A1FA2")
             else:
                 score_cell.font = Font(name="Calibri", bold=True, color="B3261E")
 
