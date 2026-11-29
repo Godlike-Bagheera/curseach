@@ -662,7 +662,7 @@ chmod +x run.sh
                 <div class="feature-card">
                     <div class="ftitle">Отчёты</div>
                     <div class="fdesc">
-                        HTML, JSON, CSV, XLSX, SARIF и PDF (серверный рендер через WeasyPrint).
+                        HTML, JSON, CSV, XLSX, SARIF и PDF (серверный рендер через Playwright/Chromium).
                         Плюс ZIP-архив со всеми форматами сразу.
                     </div>
                 </div>
@@ -1017,7 +1017,7 @@ chmod +x run.sh
                         <td><b>HTML / PDF</b></td>
                         <td>
                             Официальный документ со сводкой, диаграммой и таблицей находок.
-                            PDF рендерится на сервере через WeasyPrint — без системных
+                            PDF рендерится на сервере через Playwright/Chromium — без системных
                             колонтитулов браузера.
                         </td>
                     </tr>
@@ -1147,7 +1147,7 @@ chmod +x run.sh
 │   ├── security.py      <span class="cm">#   anti-SSRF, сессии, rate-limit</span>
 │   ├── tasks.py         <span class="cm">#   движок сканирования (asyncio)</span>
 │   ├── reporting.py     <span class="cm">#   CSV / JSON / SARIF / ZIP / график</span>
-│   ├── pdf.py           <span class="cm">#   серверный PDF (WeasyPrint)</span>
+│   ├── pdf.py           <span class="cm">#   серверный PDF (Playwright)</span>
 │   ├── vuln_guide.py    <span class="cm">#   справочник /vulns + реестр проверок</span>
 │   └── routes/          <span class="cm">#   auth, scan, history, misc, common</span>
 │
@@ -1196,7 +1196,7 @@ chmod +x run.sh
                     <tr><td><b>Jinja2</b></td><td>HTML-шаблоны отчётов</td></tr>
                     <tr><td><b>Chart.js</b></td><td>График динамики уязвимостей</td></tr>
                     <tr><td><b>openpyxl</b></td><td>Генерация XLSX-отчётов</td></tr>
-                    <tr><td><b>WeasyPrint</b></td><td>Серверный рендер PDF через WeasyPrint</td></tr>
+                    <tr><td><b>Playwright</b></td><td>Серверный рендер PDF через Chromium (Playwright)</td></tr>
                     <tr><td><b>WebSocket</b></td><td>Живой лог сканирования</td></tr>
                 </tbody>
             </table>

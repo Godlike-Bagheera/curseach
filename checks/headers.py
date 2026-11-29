@@ -66,11 +66,39 @@ def _tls_probe(host: str, port: int) -> dict:
         c = ssl.create_default_context()
         c.check_hostname = False
         c.verify_mode = ssl.CERT_NONE
+        # Зонд обязан уметь согласовать и устаревшие протоколы: у create_default_context()
+        # minimum_version=TLSv1_2, поэтому handshake с TLS 1.0/1.1-сервером падал и
+        # Weak TLS Version не срабатывал никогда (false negative).
+        c.minimum_version = ssl.TLSVersion.TLSv1
+        try:
+            # OpenSSL 3: без SECLEVEL=0 клиент сам отклоняет старые протоколы/шифры.
+            c.set_ciphers("DEFAULT:@SECLEVEL=0")
+        except ssl.SSLError:
+            pass
         with socket.create_connection((host, port), timeout=8) as sock:
             with c.wrap_socket(sock, server_hostname=host) as tls:
                 out["version"] = tls.version()
     except (OSError, ssl.SSLError):
         return out
+    # Сервер может поддерживать TLS 1.0/1.1, даже согласовывая TLS 1.3 в общем зонде.
+    # Handshake с жёстко заданным старым протоколом: успех = сервер его принял.
+    for legacy in (ssl.TLSVersion.TLSv1, ssl.TLSVersion.TLSv1_1):
+        try:
+            lc = ssl.create_default_context()
+            lc.check_hostname = False
+            lc.verify_mode = ssl.CERT_NONE
+            lc.minimum_version = legacy
+            lc.maximum_version = legacy
+            try:
+                lc.set_ciphers("DEFAULT:@SECLEVEL=0")
+            except ssl.SSLError:
+                continue
+            with socket.create_connection((host, port), timeout=8) as sock:
+                with lc.wrap_socket(sock, server_hostname=host) as tls:
+                    out["weak_version"] = tls.version()
+                    break
+        except (OSError, ssl.SSLError):
+            continue
     try:
         c = ssl.create_default_context()
         with socket.create_connection((host, port), timeout=8) as sock:
@@ -104,7 +132,7 @@ async def check_tls_version(ctx: ScanContext, endpoints: list[str]) -> list[dict
     info = await asyncio.to_thread(_tls_probe, host, parsed.port or 443)
     if not info:
         return findings
-    version = info.get("version")
+    version = info.get("weak_version") or info.get("version")
     if version in ("SSLv3", "TLSv1", "TLSv1.1"):
         findings.append(
             {

@@ -1,6 +1,6 @@
 """Роуты истории сканов: просмотр, экспорт (HTML/JSON/CSV/XLSX/SARIF/ZIP/PDF).
 
-PDF рендерится на сервере через WeasyPrint (/history/{id}/pdf, /full/pdf,
+PDF рендерится на сервере через Playwright/Chromium (/history/{id}/pdf, /full/pdf,
 /view/pdf). Браузерная печать (window.print()) осталась как резерв.
 """
 
@@ -238,14 +238,15 @@ async def view_history_full(scan_id: int, request: Request, user: str = Depends(
     return common.templates.TemplateResponse(request, "report_full.html", ctx)
 
 
-# ---------- Серверный PDF (WeasyPrint, без колонтитулов браузера) ----------
+# ---------- Серверный PDF (Playwright/Chromium, без колонтитулов браузера) ----------
 async def _render_pdf(template_name: str, ctx: dict, filename: str) -> Response:
     from .. import pdf as pdf_mod
 
     if not pdf_mod.is_available():
         raise HTTPException(
             status_code=503,
-            detail="WeasyPrint не установлен. Выполните: pip install weasyprint",
+            detail="Playwright недоступен. Выполните: pip install playwright==1.65.2 "
+            "&& python -m playwright install chromium",
         )
 
     def _render() -> bytes:
@@ -253,7 +254,7 @@ async def _render_pdf(template_name: str, ctx: dict, filename: str) -> Response:
         return pdf_mod.html_to_pdf(html_str, ctx)
 
     try:
-        # WeasyPrint — CPU-bound: рендерим в threadpool, не блокируя event loop.
+        # PDF-рендер (Chromium) — CPU-bound: рендерим в threadpool, не блокируя event loop.
         pdf_bytes = await run_in_threadpool(_render)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"Ошибка генерации PDF: {exc}") from exc
