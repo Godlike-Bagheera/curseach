@@ -227,6 +227,10 @@ body {
 }
 .mode-item {
     flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
     border: 2px solid var(--border-dim);
     padding: 14px 18px;
     text-align: center;
@@ -968,7 +972,7 @@ body {
 }
 .mode-item .help-q {
     vertical-align: middle;
-    margin-left: 8px;
+    margin-left: 0;
 }
 .stat-box .help-row {
     justify-content: center;
