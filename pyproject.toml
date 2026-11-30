@@ -4,7 +4,7 @@
 [tool.ruff]
 line-length = 120
 target-version = "py310"
-exclude = ["static", "templates", ".git", "about.html"]
+exclude = ["static", "templates", ".git", "about.html", "docs/kp"]
 
 [tool.ruff.lint]
 # Критические ошибки + стиль/импорты/апгрейды + bugbear (B).
