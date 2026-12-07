@@ -79,7 +79,7 @@ class WF:
             s.box(x,y,w,48,fill=BLOCK2 if act else WHITE,outline=LINED if act else LINE,width=3 if act else 2,r=4)
             s.t(x+w//2,y+24,txt,20,INK if act else MUT,b=True,a="mm");x+=w+12
         s.d.line((150,222,1450,222),fill=LINE,width=2)
-    def save(s,name):s.im.save(os.path.join(OUT,name));print("  ",name,s.im.size)
+    def save(s,name):s.im.save(os.path.join(os.path.dirname(os.path.abspath(__file__)),name));print("  ",name,s.im.size)
 
 def login():
     d=WF();px,py,pw,ph=540,180,520,620
