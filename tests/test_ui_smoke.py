@@ -12,7 +12,6 @@ import time
 import urllib.request
 
 import pytest
-
 from conftest import drop_test_db, make_test_db
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

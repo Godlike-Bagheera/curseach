@@ -2,7 +2,6 @@
 
 import asyncio
 import os
-import psycopg2
 import threading
 import time
 import uuid
@@ -10,6 +9,7 @@ from contextlib import AsyncExitStack
 from dataclasses import dataclass
 
 import httpx
+import psycopg2
 
 import checks
 import database
