@@ -74,7 +74,8 @@ def draw_use_case(path):
     for name,y in right:
         ax.add_patch(Ellipse((rx,y),ew,eh,fc=BLUE,ec=LINE,lw=0.8,zorder=3)); c.text(rx,y,name,fs=8.5)
     actor(0.55,2.15,"Администратор"); actor(6.05,3.30,"Гость"); actor(6.05,2.05,"Целевое API"); actor(6.05,0.80,"OSV.dev")
-    c.arrow((lx+ew/2,ly[1]),(rx-ew/2,right[2][1]),dashed=True); c.text(3.36,2.44,"«include»",fs=7.5,color="#444444",rot=90,z=6)
+    c.arrow((lx+ew/2,ly[1]),(rx-ew/2,right[2][1]),dashed=True)
+    c.ax.text(3.20,2.30,"«include»",fontsize=7.5,ha="center",va="center",color="#444444",rotation=90,zorder=6,bbox={"fc":"white","ec":"none","pad":1.2})
     return c.save(path)
 def draw_er(path):
     c=_canvas("er"); pitch,head,pad=0.165,0.28,0.05
@@ -83,16 +84,25 @@ def draw_er(path):
         c.box(x,y,w,h,fc="#FFFFFF",z=3,rounded=False); c.box(x,top-head,w,head,fc=HEAD,z=4,rounded=False)
         c.text(x+w/2,top-head/2,title,fs=9,bold=True,z=6)
         for i,f in enumerate(fields): c.text(x+0.10,top-head-pitch*(i+0.5),f,fs=8,mono=True,ha="left",z=6)
-        return x,y,w,h
+        return x,y,w,h,top
     scans=entity(0.12,4.21,2.55,"scans",["PK id BIGINT IDENTITY","   target_url TEXT","   scan_date TEXT (UTC ISO)","   critical / high INTEGER","   medium / low INTEGER","   results_json TEXT (JSON)","   mode TEXT","   partial INTEGER","   partial_reason TEXT","   endpoints_count INTEGER","   surfaces_count INTEGER","   requests_used INTEGER","   requests_max INTEGER","   webhook_url TEXT","FK project_id INTEGER"])
     projects=entity(3.35,4.21,2.60,"projects",["PK id BIGINT IDENTITY","   name TEXT UNIQUE"])
     profiles=entity(3.35,3.39,2.60,"auth_profiles",["PK id BIGINT IDENTITY","   name TEXT UNIQUE","   auth_type TEXT","   username / password TEXT","   api_key_header / value TEXT","   form_fields TEXT (JSON)","   login_path TEXT"])
     schedules=entity(3.35,1.745,2.60,"schedules",["PK id BIGINT IDENTITY","   target_url TEXT","   mode TEXT",'   "interval" INTEGER (мин)',"FK profile_id INTEGER","   webhook_url TEXT","   enabled INTEGER","   last_run DOUBLE PRECISION"])
-    y_fk=scans[1]+pad+pitch*0.5
-    c.arrow((scans[0]+scans[2],y_fk),(projects[0],projects[1]+projects[3]/2),"N : 1",fs=8,ly=0.10)
-    y_fk2=schedules[1]+pad+pitch*4.5; xs=6.14; ymid=profiles[1]+profiles[3]/2
-    c.line((schedules[0]+schedules[2],y_fk2),(xs,y_fk2),color=LINE,lw=0.9,z=4); c.line((xs,y_fk2),(xs,ymid),color=LINE,lw=0.9,z=4)
-    c.arrow((xs,ymid),(profiles[0]+profiles[2],ymid)); c.text(xs+0.09,(y_fk2+ymid)/2,"N : 1",fs=8,color="#444444",rot=90,z=6)
+    def ry(e,i): return e[4]-head-pitch*(i+0.5)   # вертикальный центр строки i
+    def rx(e): return e[0]+e[2]
+    # scans.project_id (FK, строка 14) -> projects.id (PK, строка 0)
+    y_fk=ry(scans,14); y_pk=ry(projects,0); x1=rx(scans); x2=projects[0]
+    c.arrow((x1,y_fk),(x2,y_pk))
+    tw=c.text_w("N : 1",8); yl=y_pk-0.30
+    xl=x1+(x2-x1)*(yl-y_fk)/(y_pk-y_fk)           # подпись сбоку от линии, не на ней
+    c.ax.text(xl-0.10-tw/2,yl,"N : 1",fontsize=8,ha="center",va="center",color="#444444",zorder=6,bbox={"fc":"white","ec":"none","pad":1.0})
+    # schedules.profile_id (FK, строка 4) -> auth_profiles.id (PK, строка 0), обход справа
+    y_fk2=ry(schedules,4); y_pk2=ry(profiles,0); xs=6.06
+    c.line((rx(schedules),y_fk2),(xs,y_fk2),color=LINE,lw=0.9,z=4)
+    c.line((xs,y_fk2),(xs,y_pk2),color=LINE,lw=0.9,z=4)
+    c.arrow((xs,y_pk2),(rx(profiles),y_pk2))
+    c.ax.text(xs+0.15,(y_fk2+y_pk2)/2,"N : 1",fontsize=8,ha="center",va="center",color="#444444",rotation=90,zorder=6,bbox={"fc":"white","ec":"none","pad":1.0})
     for i,ln in enumerate(c.wrap("Связи логические (без FOREIGN KEY): целостность контролируется кодом.",8,2.55)): c.text(0.12,1.15-i*0.16,ln,fs=8,color="#444444",ha="left")
     return c.save(path)
 def draw_architecture(path):
