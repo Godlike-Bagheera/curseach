@@ -93,6 +93,34 @@ jobs:
       - name: Build Docker image (digest-pinned base + pip --require-hashes)
         run: docker build -t curseach:ci .
 
+  compose-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Compose up (db + app, одной командой)
+        run: docker compose up -d --build
+
+      - name: Wait for /healthz
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8001/healthz; then
+              echo "scanner is up"; exit 0
+            fi
+            sleep 5
+          done
+          echo "scanner did not become healthy"; docker compose logs; exit 1
+
+      - name: Smoke — логин + история через реальный Postgres
+        run: |
+          curl -fsS -c cj.txt -H "Origin: http://127.0.0.1:8001" \
+            -d "username=admin&password=admin" http://127.0.0.1:8001/login
+          curl -fsS -b cj.txt http://127.0.0.1:8001/history
+
+      - name: Compose down
+        if: always()
+        run: docker compose down -v
+
   ui-smoke:
     runs-on: ubuntu-latest
     services:
