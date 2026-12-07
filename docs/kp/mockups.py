@@ -232,32 +232,7 @@ def scanner():
             x, h = i * (mw + 10), LH(B) + 18
             p.rect(x, p.y, mw, h, fill=BLOCK2 if act else WHITE, outline=LINED if act else LINE, lw=3 if act else 2, r=4)
             p.text(x + mw / 2, p.y + (h - LH(B)) / 2, t, B, INK if act else MUT, bold=True, center=True)
-        p.y += LH(B) + 18 + 16
-        p.line(0, p.y, p.w, p.y, fill=LINE, lw=2)
-        p.y += 14
-        p.text(0, p.y + 4, "ВЫБРАНО ПРОВЕРОК: 0 / 34", S, SUB, bold=True)
-        x = p.w
-        for t in ("СБРОС", "ВСЕ"):
-            w = TW(t, XS, True) + 24
-            x -= w
-            button(p, x, p.y, t, size=XS, pad=12)
-            x -= 8
-        p.y += LH(S) + 14
-        checks = (("SQL-инъекция", "CRITICAL", True), ("Отражённый XSS", "MEDIUM", True),
-                  ("Нарушение контроля доступа", "CRITICAL", True), ("IDOR: auth vs аноним", "CRITICAL", True),
-                  ("Заголовки безопасности", "MEDIUM", False), ("Утечка данных", "HIGH", False))
-        colw = (p.w - 12) // 2
-        for i, (name, lvl, ck) in enumerate(checks):
-            cx, cy = (i % 2) * (colw + 12), p.y + (i // 2) * (LH(S) + 16)
-            p.rect(cx, cy, colw, LH(S) + 10, fill=WHITE, outline=LINE, lw=2, r=3)
-            p.rect(cx + 10, cy + 8, 16, 16, fill=BLOCK2 if ck else WHITE, outline=LINED, lw=2, r=2)
-            p.text(cx + 36, cy + 5, name, S, SUB)
-            bw = TW(lvl, XS, True) + 14
-            p.rect(cx + colw - bw - 8, cy + 6, bw, LH(XS) + 2, fill=BLOCK, outline=LINED, lw=1, r=2)
-            p.text(cx + colw - bw / 2 - 8, cy + 7, lvl, XS, INK, bold=True, center=True)
-        p.y += 3 * (LH(S) + 16) + 2
-        p.text(0, p.y, "Блок выбора проверок виден в режиме «Свой».", XS, MUT)
-        p.y += LH(XS)
+        p.y += LH(B) + 18
 
     b.y += panel(b, 0, b.y, CW, "РЕЖИМ СКАНИРОВАНИЯ", mode, help_q=True) + 16
 
@@ -350,8 +325,11 @@ def history():
         off = TW(lab, S, True) + 16
         field(p, off, p.y, p.w - off, "фильтр по адресу цели…", size=S, ph=True, h=LH(S) + 12)
         p.y += LH(S) + 12 + 16
-        cols = (("", 36), ("ID", 46), ("ДАТА (МСК)", 186), ("ЦЕЛЬ", 280),
-                ("CRIT", 54), ("HIGH", 54), ("MED", 54), ("LOW", 54), ("ДЕЙСТВИЯ", 220))
+        bw = max(TW(t, 14, True) for t in ("ОТЧЁТ", "ДИАГРАММА", "ZIP", "УДАЛИТЬ")) + 26
+        aw = 2 * bw + 8 + 14
+        cols = (("", 36), ("ID", 46), ("ДАТА (МСК)", 186),
+                ("ЦЕЛЬ", p.w - 36 - 46 - 186 - 4 * 54 - aw),
+                ("CRIT", 54), ("HIGH", 54), ("MED", 54), ("LOW", 54), ("ДЕЙСТВИЯ", aw))
         rows = (("14", "02.12.2026 12:04", "http://127.0.0.1:8000", "2", "5", "8", "4", True),
                 ("13", "02.12.2026 10:15", "http://127.0.0.1:8000", "0", "1", "3", "2", False),
                 ("12", "01.12.2026 18:30", "http://api.test.local", "1", "4", "5", "3", False))
@@ -377,7 +355,7 @@ def history():
                 p.text(cx + cw / 2, ry + 29, v, 16, INK if v != "0" else MUT, bold=True, center=True)
                 cx += cw
             for k, t in enumerate(("ОТЧЁТ", "ДИАГРАММА", "ZIP", "УДАЛИТЬ")):
-                button(p, cx + 6 + (k % 2) * 110, ry + 8 + (k // 2) * 36, t, size=15, width=104, h=30)
+                button(p, cx + 6 + (k % 2) * (bw + 8), ry + 8 + (k // 2) * 36, t, size=14, width=bw, h=30)
             ry += rh
             p.line(6, ry, p.w - 6, ry, fill=LINE, lw=1)
         p.y = ty + 34 + len(rows) * rh + 14
@@ -644,6 +622,16 @@ def check(layer, size):
             a, c = boxes[i][1], boxes[j][1]
             if min(a[2], c[2]) - max(a[0], c[0]) > 2 and min(a[3], c[3]) - max(a[1], c[1]) > 2:
                 probs.append(("наложение", boxes[i][0][:22] + " | " + boxes[j][0][:22]))
+    rects = [pts for kind, pts, kw in layer.ops if kind == "rect"]
+    for s_, bb in boxes:
+        cx, cy = (bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2
+        cont = [r for r in rects
+                if r[0] + MARGIN <= cx <= r[2] + MARGIN and r[1] + MARGIN <= cy <= r[3] + MARGIN]
+        if cont:
+            r = min(cont, key=lambda r: (r[2] - r[0]) * (r[3] - r[1]))
+            if (bb[0] < r[0] + MARGIN - 2 or bb[2] > r[2] + MARGIN + 2
+                    or bb[1] < r[1] + MARGIN - 2 or bb[3] > r[3] + MARGIN + 2):
+                probs.append(("вылезает за рамку", s_[:30]))
     return probs
 
 

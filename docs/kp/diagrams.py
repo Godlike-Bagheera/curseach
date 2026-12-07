@@ -75,7 +75,7 @@ def draw_use_case(path):
         ax.add_patch(Ellipse((rx,y),ew,eh,fc=BLUE,ec=LINE,lw=0.8,zorder=3)); c.text(rx,y,name,fs=8.5)
     actor(0.55,2.15,"Администратор"); actor(6.05,3.30,"Гость"); actor(6.05,2.05,"Целевое API"); actor(6.05,0.80,"OSV.dev")
     c.arrow((lx+ew/2,ly[1]),(rx-ew/2,right[2][1]),dashed=True)
-    c.ax.text(3.20,2.30,"«include»",fontsize=7.5,ha="center",va="center",color="#444444",rotation=90,zorder=6,bbox={"fc":"white","ec":"none","pad":1.2})
+    c.ax.text(3.60,2.20,"«include»",fontsize=7.5,ha="center",va="center",color="#444444",rotation=270,zorder=6,bbox={"fc":"white","ec":"none","pad":1.2})
     return c.save(path)
 def draw_er(path):
     c=_canvas("er"); pitch,head,pad=0.165,0.28,0.05
