@@ -8,7 +8,14 @@ import pytest
 # (CI поднимает сервис-контейнер postgres:16-alpine). Если не задан —
 # поднимаем временный Postgres через pgserver (не работает под root).
 if not os.environ.get("DATABASE_URL"):
-    import pgserver
+    try:
+        import pgserver
+    except ImportError:
+        raise SystemExit(
+            "DATABASE_URL не задан, а pgserver не установлен (нет колеса для этой версии Python). "
+            "Задайте DATABASE_URL с доступным PostgreSQL, например: "
+            "postgresql://curseach:curseach@localhost:5432/curseach"
+        ) from None
 
     _pg = pgserver.get_server("/tmp/curseach_test_pgdata", cleanup_mode="stop")
     os.environ["DATABASE_URL"] = _pg.get_uri()

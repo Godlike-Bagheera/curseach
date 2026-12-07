@@ -39,6 +39,22 @@ jobs:
 
   scanner-self-scan:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: curseach
+          POSTGRES_PASSWORD: curseach
+          POSTGRES_DB: curseach
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U curseach -d curseach"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://curseach:curseach@localhost:5432/curseach
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
