@@ -1,265 +1,670 @@
 # -*- coding: utf-8 -*-
-"""Каркасные макеты (wireframe) для КП: серо-белые экраны по структуре curseach.
+"""Каркасные макеты экранов сканера (wireframe) для пояснительной записки КП.
 
-Кегль подписей увеличен (FS=1.6), чтобы макеты читались в печати на 15-16 см.
+Структура экранов повторяет реальные шаблоны репозитория: login.html,
+index.html (вкладки «Сканер» и «История»), vulns.html, report.html.
+
+Раскладка потоковая: высота блока считается по содержимому, ширины — по
+метрикам шрифта, поэтому подписи не налезают на рамки и друг на друга.
+Кегль подобран для печати на 13–16 см (основные подписи ≈ 8–10 пт).
 
     python docs/kp/mockups.py [каталог]
 """
-import os, math
+from __future__ import annotations
+
+import math
+import os
+import sys
+
 from PIL import Image, ImageDraw, ImageFont
-def _fp():
+
+INK, SUB, MUT = "#2E2E2E", "#5A5A5A", "#8F8F8F"
+LINE, LINED = "#C6C6C6", "#9E9E9E"
+PANEL, BLOCK, BLOCK2, WHITE, HEAD = "#FAFAFA", "#E6E6E6", "#D6D6D6", "#FFFFFF", "#EFEFEF"
+
+T, H, B, S, XS, MO = 30, 24, 22, 18, 16, 18
+W, MARGIN = 1100, 40
+CW = W - 2 * MARGIN
+
+
+def _font_paths():
+    names = ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf", "DejaVuSansMono.ttf", "DejaVuSansMono-Bold.ttf")
     try:
         import matplotlib
-        p=os.path.join(os.path.dirname(matplotlib.__file__),"mpl-data","fonts","ttf")
-        if os.path.exists(p+"/DejaVuSans.ttf"):
-            return p+"/DejaVuSans.ttf",p+"/DejaVuSans-Bold.ttf",p+"/DejaVuSansMono.ttf",p+"/DejaVuSansMono-Bold.ttf"
-    except Exception: pass
-    b=os.path.join(os.path.dirname(os.path.abspath(__file__)),"mockup_fonts")
-    return b+"/JBM-Regular.ttf",b+"/JBM-Bold.ttf",b+"/JBM-Regular.ttf",b+"/JBM-Bold.ttf"
-FR,FB,FM,FMB=_fp()
-INK="#2E2E2E";SUB="#5A5A5A";MUT="#8F8F8F";LINE="#C6C6C6";LINED="#9E9E9E"
-PANEL="#FAFAFA";BLOCK="#E6E6E6";BLOCK2="#D6D6D6";WHITE="#FFFFFF";HEAD="#EFEFEF"
-OUT=os.path.dirname(os.path.abspath(__file__))
-FS=1.6  # масштаб кегля: подписи макетов читаются в печати
+        p = os.path.join(os.path.dirname(matplotlib.__file__), "mpl-data", "fonts", "ttf")
+        if os.path.exists(os.path.join(p, names[0])):
+            return tuple(os.path.join(p, n) for n in names)
+    except Exception:
+        pass
+    for base in ("/usr/share/fonts/truetype/dejavu", "/Library/Fonts", "C:/Windows/Fonts"):
+        if os.path.exists(os.path.join(base, names[0])):
+            return tuple(os.path.join(base, n) for n in names)
+    raise SystemExit("Нужны шрифты DejaVu: pip install matplotlib")
 
 
-class WF:
-    def __init__(s,w=1600,h=1000,bg=WHITE):
-        s.W,s.H=w,h;s.im=Image.new("RGB",(w,h),bg);s.d=ImageDraw.Draw(s.im);s._fc={}
-    def f(s,sz,b=False,m=False):
-        sz=max(8,int(round(sz*FS)))
-        k=(sz,b,m)
-        if k not in s._fc:s._fc[k]=ImageFont.truetype((FMB if b else FM) if m else (FB if b else FR),sz)
-        return s._fc[k]
-    def t(s,x,y,txt,sz=22,c=INK,b=False,m=False,a="la"):s.d.text((x,y),txt,font=s.f(sz,b,m),fill=c,anchor=a)
-    def wrap(s,txt,sz,maxw,b=False,m=False):
-        lines=[];cur=""
-        for w in txt.split():
-            p=(cur+" "+w).strip()
-            if cur and s.tw(p,sz,b,m)>maxw:lines.append(cur);cur=w
-            else:cur=p
-        if cur:lines.append(cur)
-        return lines
-    def tw(s,txt,sz=22,b=False,m=False):return s.f(sz,b,m).getbbox(txt)[2]
-    def box(s,x,y,w,h,fill=None,outline=LINE,width=2,r=8,dash=False):
-        if dash:
-            s.d.rounded_rectangle((x,y,x+w,y+h),radius=r,fill=fill)
-            for xx in range(int(x)+r,int(x+w)-r,20):
-                s.d.line((xx,y,xx+10,y),fill=outline,width=width);s.d.line((xx,y+h,xx+10,y+h),fill=outline,width=width)
-            for yy in range(int(y)+r,int(y+h)-r,20):
-                s.d.line((x,yy,x,yy+10),fill=outline,width=width);s.d.line((x+w,yy,x+w,yy+10),fill=outline,width=width)
-        else:s.d.rounded_rectangle((x,y,x+w,y+h),radius=r,fill=fill,outline=outline,width=width)
-    def bar(s,x,y,w,h=12,fill=BLOCK):s.d.rounded_rectangle((x,y,x+w,y+h),radius=4,fill=fill)
-    def label(s,x,y,txt):
-        s.t(x,y,">",24,MUT,b=True);s.t(x+s.tw(">",24,True)+12,y,txt,24,INK,b=True)
-    def inp(s,x,y,w,h,txt,m=True,ph=False,sz=18):
-        s.box(x,y,w,h,fill=WHITE,outline=LINED,width=2,r=6);s.t(x+14,y+h//2,txt,sz,MUT if ph else SUB,m=m,a="lm")
-    def btn(s,x,y,txt,h=46,primary=False,sz=18,pad=22,disabled=False):
-        w=s.tw(txt,sz,True)+pad*2
-        s.box(x,y,w,h,fill=BLOCK2 if primary else WHITE,outline=LINED if primary else LINE,width=2,r=6)
-        s.t(x+w//2,y+h//2,txt,sz,MUT if disabled else (INK if primary else SUB),b=True,a="mm");return w
-    def chk(s,x,y,ck=False,sz=20):
-        s.box(x,y,sz,sz,fill=WHITE,outline=LINED,width=2,r=3)
-        if ck:s.d.line((x+4,y+sz//2,x+sz//2-1,y+sz-5),fill=SUB,width=3);s.d.line((x+sz//2-1,y+sz-5,x+sz-4,y+4),fill=SUB,width=3)
-    def header(s):
-        s.t(150,40,"DEVSECOPS // СКАНЕР REST API",30,INK,b=True)
-        bt="ПОЛЬЗОВАТЕЛЬ: admin";bw=s.tw(bt,16,True)+36
-        s.box(1450-bw,42,bw,40,fill=PANEL,outline=LINE,width=2,r=6);s.t(1450-bw+18,62,bt,16,SUB,b=True,a="lm")
-        x=1450
-        for txt in ["ВЫЙТИ","СПРАВОЧНИК УЯЗВИМОСТЕЙ","О ПРОЕКТЕ"]:
-            w=s.tw(txt,15,True)+32;x-=w
-            s.box(x,96,w,36,fill=WHITE,outline=LINED if txt=="ВЫЙТИ" else LINE,width=2,r=6)
-            s.t(x+w//2,114,txt,15,INK if txt=="ВЫЙТИ" else SUB,b=True,a="mm");x-=12
-        s.d.line((150,150,1450,150),fill=LINED,width=3)
-    def tabs(s,active):
-        x=150;y=170
-        for txt in ["[ СКАНЕР ]","[ ИСТОРИЯ ]"]:
-            w=s.tw(txt,20,True)+40
-            act=(txt=="[ СКАНЕР ]" and active=="СКАНЕР") or (txt=="[ ИСТОРИЯ ]" and active=="ИСТОРИЯ")
-            s.box(x,y,w,48,fill=BLOCK2 if act else WHITE,outline=LINED if act else LINE,width=3 if act else 2,r=4)
-            s.t(x+w//2,y+24,txt,20,INK if act else MUT,b=True,a="mm");x+=w+12
-        s.d.line((150,222,1450,222),fill=LINE,width=2)
-    def save(s,name):s.im.save(os.path.join(os.path.dirname(os.path.abspath(__file__)),name));print("  ",name,s.im.size)
+FR, FB, FM, FMB = _font_paths()
+_FC = {}
+
+
+def F(size, bold=False, mono=False):
+    k = (size, bold, mono)
+    if k not in _FC:
+        _FC[k] = ImageFont.truetype((FMB if bold else FM) if mono else (FB if bold else FR), size)
+    return _FC[k]
+
+
+def TW(s, size=B, bold=False, mono=False):
+    bb = F(size, bold, mono).getbbox(s)
+    return bb[2] - bb[0]
+
+
+def LH(size):
+    return int(round(size * 1.30))
+
+
+def WRAP(s, size, maxw, bold=False, mono=False):
+    out, cur = [], ""
+    for word in s.split():
+        probe = (cur + " " + word).strip()
+        if cur and TW(probe, size, bold, mono) > maxw:
+            out.append(cur)
+            cur = word
+        else:
+            cur = probe
+    if cur:
+        out.append(cur)
+    return out
+
+
+class Layer:
+    def __init__(self, w):
+        self.w = w
+        self.ops = []
+
+    def rect(self, x, y, w, h, fill=None, outline=LINE, lw=2, r=6, dash=False):
+        self.ops.append(("rect", (x, y, x + w, y + h), dict(fill=fill, outline=outline, lw=lw, r=r, dash=dash)))
+
+    def ellipse(self, x, y, w, h, outline=MUT, lw=2):
+        self.ops.append(("ellipse", (x, y, x + w, y + h), dict(outline=outline, lw=lw)))
+
+    def line(self, x1, y1, x2, y2, fill=LINE, lw=2, dash=False):
+        self.ops.append(("line", (x1, y1, x2, y2), dict(fill=fill, lw=lw, dash=dash)))
+
+    def text(self, x, y, s, size=B, color=INK, bold=False, mono=False, center=False):
+        self.ops.append(("text", (x, y), dict(s=s, size=size, color=color, bold=bold, mono=mono, center=center)))
+
+    def merge(self, other, dx, dy):
+        for kind, pts, kw in other.ops:
+            self.ops.append((kind, tuple(v + (dx if i % 2 == 0 else dy) for i, v in enumerate(pts)), kw))
+
+
+class Block(Layer):
+    def __init__(self, w):
+        super().__init__(w)
+        self.y = 0
+
+    def para(self, s, size=S, color=SUB, x=0, maxw=None, gap=0):
+        for ln in WRAP(s, size, maxw if maxw is not None else self.w - x):
+            self.text(x, self.y, ln, size, color)
+            self.y += LH(size)
+        self.y += gap
+
+
+def button(b, x, y, label, size=S, primary=False, pad=18, h=None, width=None):
+    w = width if width is not None else TW(label, size, True) + 2 * pad
+    h = h or LH(size) + 14
+    b.rect(x, y, w, h, fill=BLOCK2 if primary else WHITE, outline=LINED if primary else LINE, lw=2, r=4)
+    b.text(x + w / 2, y + (h - LH(size)) / 2, label, size, INK if primary else SUB, bold=True, center=True)
+    return w
+
+
+def field(b, x, y, w, value, size=MO, h=None, ph=False):
+    h = h or LH(size) + 14
+    b.rect(x, y, w, h, fill=WHITE, outline=LINED, lw=2, r=4)
+    b.text(x + 12, y + (h - LH(size)) / 2, value, size, MUT if ph else SUB, mono=True)
+    return h
+
+
+def chip(b, x, y, label, size=XS, fill=BLOCK):
+    w, h = TW(label, size, True) + 18, LH(size) + 6
+    b.rect(x, y, w, h, fill=fill, outline=LINED, lw=1, r=3)
+    b.text(x + w / 2, y + 3, label, size, INK, bold=True, center=True)
+    return w
+
+
+def panel(parent, x, y, w, title, build, pad=18, help_q=False):
+    inner = Block(w - 2 * pad)
+    build(inner)
+    head = LH(H) + 10 if title else 0
+    h = pad + head + inner.y + pad
+    parent.rect(x, y, w, h, fill=PANEL, outline=LINE, lw=2, r=8)
+    if title:
+        parent.text(x + pad, y + pad, ">", H, MUT, bold=True)
+        parent.text(x + pad + TW(">", H, True) + 10, y + pad, title, H, INK, bold=True)
+        if help_q:
+            cx, cy = x + w - pad - 11, y + pad + LH(H) / 2
+            parent.ellipse(cx - 11, cy - 11, 22, 22, outline=MUT, lw=1)
+            parent.text(cx, cy - LH(XS) / 2, "?", XS, MUT, bold=True, center=True)
+    parent.merge(inner, x + pad, y + pad + head)
+    return h
+
+
+def _header(b, user="admin"):
+    b.text(0, 0, "DEVSECOPS // СКАНЕР REST API", T, INK, bold=True)
+    tag = "ПОЛЬЗОВАТЕЛЬ: " + user
+    bw, bh = TW(tag, S, True) + 28, LH(S) + 14
+    b.rect(b.w - bw, 4, bw, bh, fill=PANEL, outline=LINED, lw=2, r=4)
+    b.text(b.w - bw + 14, 4 + (bh - LH(S)) / 2, tag, S, SUB, bold=True)
+    b.y = LH(T) + 10
+    x = b.w
+    for t in ("ВЫЙТИ", "СПРАВОЧНИК УЯЗВИМОСТЕЙ", "О ПРОЕКТЕ"):
+        w, h = TW(t, S, True) + 28, LH(S) + 12
+        x -= w
+        b.rect(x, b.y, w, h, fill=WHITE, outline=LINED if t == "ВЫЙТИ" else LINE, lw=2, r=4)
+        b.text(x + w / 2, b.y + (h - LH(S)) / 2, t, S, INK if t == "ВЫЙТИ" else SUB, bold=True, center=True)
+        x -= 10
+    b.y += LH(S) + 12 + 14
+    b.line(0, b.y, b.w, b.y, fill=LINED, lw=3)
+    b.y += 18
+
+
+def _tabs(b, active):
+    x = 0
+    for name in ("СКАНЕР", "ИСТОРИЯ"):
+        t = "[ " + name + " ]"
+        w, h = TW(t, B, True) + 36, LH(B) + 18
+        act = name == active
+        b.rect(x, b.y, w, h, fill=BLOCK2 if act else WHITE, outline=LINED if act else LINE, lw=3 if act else 2, r=4)
+        b.text(x + w / 2, b.y + (h - LH(B)) / 2, t, B, INK if act else MUT, bold=True, center=True)
+        x += w + 12
+    b.y += LH(B) + 18 + 10
+    b.line(0, b.y, b.w, b.y, fill=LINE, lw=2)
+    b.y += 20
+
 
 def login():
-    d=WF();px,py,pw,ph=540,180,520,620
-    d.box(px,py,pw,ph,fill=PANEL,outline=LINED,width=3,r=4)
-    d.t(800,225,"DEVSECOPS // ВХОД",26,INK,b=True,a="mt");d.t(800,268,"СКАНЕР REST API",15,MUT,a="mt")
-    d.t(580,320,"ЛОГИН",13,SUB,b=True);d.inp(580,344,440,50,"admin",sz=16)
-    d.t(580,424,"ПАРОЛЬ",13,SUB,b=True);d.inp(580,448,440,50,"••••••••",sz=16)
-    d.box(580,538,440,54,fill=WHITE,outline=LINED,width=3,r=4);d.t(800,565,"ВОЙТИ",20,INK,b=True,a="mm")
-    for xx in range(580,1020,20):d.d.line((xx,632,xx+10,632),fill=LINE,width=2)
-    d.t(800,660,"GUEST / GUEST — только просмотр",14,MUT,a="mt")
-    d.save("mockup_login.png")
+    b = Block(CW)
+    pw = 560
+
+    def body(p):
+        p.text(p.w / 2, p.y, "DEVSECOPS // ВХОД", T, INK, bold=True, center=True)
+        p.y += LH(T) + 6
+        p.text(p.w / 2, p.y, "СКАНЕР REST API", S, MUT, center=True)
+        p.y += LH(S) + 18
+        p.line(0, p.y, p.w, p.y, fill=LINE, lw=2)
+        p.y += 22
+        for lab, val in (("ЛОГИН", "admin"), ("ПАРОЛЬ", "••••••••")):
+            p.text(0, p.y, lab, XS, SUB, bold=True)
+            p.y += LH(XS) + 6
+            field(p, 0, p.y, p.w, val)
+            p.y += LH(MO) + 14 + 18
+        button(p, 0, p.y, "ВОЙТИ", size=B, primary=True, width=p.w, h=LH(B) + 20)
+        p.y += LH(B) + 20 + 20
+        for xx in range(0, p.w, 18):
+            p.line(xx, p.y, min(xx + 9, p.w), p.y, fill=LINE, lw=2)
+        p.y += 16
+        p.text(p.w / 2, p.y, "GUEST / GUEST — только просмотр", S, MUT, center=True)
+        p.y += LH(S)
+
+    b.y = panel(b, (CW - pw) // 2, 0, pw, None, body, pad=28)
+    return b
+
 
 def scanner():
-    d=WF(1600,1330);d.header();d.tabs("СКАНЕР")
-    X,AW,IX,IW=150,1300,170,1260
-    d.box(X,252,AW,112,fill=PANEL,outline=LINE,width=2,r=8);d.label(IX,268,"ЦЕЛЕВОЙ URL")
-    b1=d.tw("ЗАПУСТИТЬ",17,True)+52;b2=d.tw("ОСТАНОВИТЬ",17,True)+52;iw=IW-b1-b2-24
-    d.inp(IX,306,iw,52,"http://127.0.0.1:8000");d.btn(IX+iw+12,306,"ЗАПУСТИТЬ",h=52,primary=True,sz=17,pad=26);d.btn(IX+iw+12+b1+12,306,"ОСТАНОВИТЬ",h=52,sz=17,pad=26)
-    d.box(X,384,AW,112,fill=PANEL,outline=LINE,width=2,r=8);d.label(IX,400,"РЕЖИМ СКАНИРОВАНИЯ")
-    mw=(IW-24)//3
-    for i,(txt,act) in enumerate([("БЫСТРЫЙ",False),("ПОЛНЫЙ",True),("СВОЙ",False)]):
-        mx=IX+i*(mw+12);d.box(mx,432,mw,48,fill=BLOCK2 if act else WHITE,outline=LINED if act else LINE,width=3 if act else 2,r=6)
-        d.t(mx+mw//2,456,txt,18,INK if act else MUT,b=True,a="mm")
-    d.box(X,516,AW,300,fill=PANEL,outline=LINE,width=2,r=8);d.label(IX,532,"АВТОРИЗАЦИЯ")
-    fw=(IW-32-12)//2
-    d.box(IX,562,IW,92,fill=WHITE,outline=LINE,width=2,r=6);d.t(IX+16,572,"АККАУНТ 1 — ОСНОВНОЙ («АЛИСА»)",14,SUB,b=True)
-    for xx in range(IX+16,IX+IW-16,16):d.d.line((xx,596,xx+8,596),fill=LINE,width=1)
-    for k,(lab,v) in enumerate([("ЛОГИН","alice"),("ПАРОЛЬ","alice123")]):
-        fx=IX+16+k*(fw+12);d.t(fx,604,lab,11,MUT,b=True);d.inp(fx,620,fw,30,v,sz=14,ph=True)
-    d.box(IX,666,IW,132,fill=WHITE,outline=LINED,width=2,r=6,dash=True);d.t(IX+16,676,"АККАУНТ 2 — ЧУЖОЙ АККАУНТ («БОБ»)",14,SUB,b=True)
-    d.t(IX+16,700,"Нужен для cross-user IDOR: может ли Боб открыть данные Алисы. Необязателен.",13,SUB)
-    for k,(lab,v) in enumerate([("ЛОГИН","bob"),("ПАРОЛЬ","bob123")]):
-        fx=IX+16+k*(fw+12);d.t(fx,726,lab,11,MUT,b=True);d.inp(fx,742,fw,30,v,sz=14,ph=True)
-    d.box(X,836,AW,470,fill=PANEL,outline=LINE,width=2,r=8)
-    stats=[("КРИТИЧНО","0",26),("ВЫСОКО","0",26),("СРЕДНЕ","0",26),("НИЗКО","0",26),("ОЦЕНКА","100",26),("СТАТУС","ОЖИДАНИЕ",15)]
-    sw=(IW-5*12)//6
-    for i,(lab,val,vs) in enumerate(stats):
-        sx=IX+i*(sw+12);d.box(sx,854,sw,96,fill=WHITE,outline=LINE,width=2,r=6)
-        d.t(sx+sw//2,878,lab,12,SUB,b=True,a="mm");d.t(sx+sw//2,914,val,vs,INK,b=True,m=True,a="mm")
-    d.box(IX,966,IW,14,fill=HEAD,outline=LINE,width=2,r=4);d.t(IX+IW,988,"ЗАПРОСОВ 0 / —",11,MUT,a="ra")
-    d.box(IX,1014,IW,220,fill=WHITE,outline=LINE,width=2,r=6);d.t(IX+16,1034,"> ожидание команды...",16,MUT,m=True)
-    for k,w in enumerate([760,620,840,540]):d.bar(IX+16,1070+k*24,w)
-    btns=["СФОРМИРОВАТЬ ОТЧЁТ (HTML / PDF)","ЭКСПОРТ JSON","ЭКСПОРТ CSV","ЭКСПОРТ EXCEL"]
-    ws=[d.tw(t,15,True)+36 for t in btns];x=IX+IW-(sum(ws)+3*12)
-    for t,w in zip(btns,ws):
-        d.box(x,1250,w,44,fill=WHITE,outline=LINE,width=2,r=6);d.t(x+w//2,1272,t,15,MUT,b=True,a="mm");x+=w+12
-    d.save("mockup_scanner.png")
+    b = Block(CW)
+    _header(b)
+    _tabs(b, "СКАНЕР")
+
+    def url(p):
+        w1 = TW("ЗАПУСТИТЬ", B, True) + 36
+        w2 = TW("ОСТАНОВИТЬ", B, True) + 36
+        iw, h = p.w - w1 - w2 - 20, LH(B) + 18
+        field(p, 0, p.y, iw, "http://127.0.0.1:8000", size=B, h=h)
+        button(p, iw + 10, p.y, "ЗАПУСТИТЬ", size=B, primary=True, h=h)
+        button(p, iw + w1 + 20, p.y, "ОСТАНОВИТЬ", size=B, h=h)
+        p.y += h
+
+    b.y += panel(b, 0, b.y, CW, "ЦЕЛЕВОЙ URL", url, help_q=True) + 16
+
+    def mode(p):
+        mw = (p.w - 20) // 3
+        for i, (t, act) in enumerate((("БЫСТРЫЙ", False), ("ПОЛНЫЙ", True), ("СВОЙ", False))):
+            x, h = i * (mw + 10), LH(B) + 18
+            p.rect(x, p.y, mw, h, fill=BLOCK2 if act else WHITE, outline=LINED if act else LINE, lw=3 if act else 2, r=4)
+            p.text(x + mw / 2, p.y + (h - LH(B)) / 2, t, B, INK if act else MUT, bold=True, center=True)
+        p.y += LH(B) + 18 + 16
+        p.line(0, p.y, p.w, p.y, fill=LINE, lw=2)
+        p.y += 14
+        p.text(0, p.y + 4, "ВЫБРАНО ПРОВЕРОК: 0 / 34", S, SUB, bold=True)
+        x = p.w
+        for t in ("СБРОС", "ВСЕ"):
+            w = TW(t, XS, True) + 24
+            x -= w
+            button(p, x, p.y, t, size=XS, pad=12)
+            x -= 8
+        p.y += LH(S) + 14
+        checks = (("SQL-инъекция", "CRITICAL", True), ("Отражённый XSS", "MEDIUM", True),
+                  ("Нарушение контроля доступа", "CRITICAL", True), ("IDOR: auth vs аноним", "CRITICAL", True),
+                  ("Заголовки безопасности", "MEDIUM", False), ("Утечка данных", "HIGH", False))
+        colw = (p.w - 12) // 2
+        for i, (name, lvl, ck) in enumerate(checks):
+            cx, cy = (i % 2) * (colw + 12), p.y + (i // 2) * (LH(S) + 16)
+            p.rect(cx, cy, colw, LH(S) + 10, fill=WHITE, outline=LINE, lw=2, r=3)
+            p.rect(cx + 10, cy + 8, 16, 16, fill=BLOCK2 if ck else WHITE, outline=LINED, lw=2, r=2)
+            p.text(cx + 36, cy + 5, name, S, SUB)
+            bw = TW(lvl, XS, True) + 14
+            p.rect(cx + colw - bw - 8, cy + 6, bw, LH(XS) + 2, fill=BLOCK, outline=LINED, lw=1, r=2)
+            p.text(cx + colw - bw / 2 - 8, cy + 7, lvl, XS, INK, bold=True, center=True)
+        p.y += 3 * (LH(S) + 16) + 2
+        p.text(0, p.y, "Блок выбора проверок виден в режиме «Свой».", XS, MUT)
+        p.y += LH(XS)
+
+    b.y += panel(b, 0, b.y, CW, "РЕЖИМ СКАНИРОВАНИЯ", mode, help_q=True) + 16
+
+    def auth(p):
+        p.para("Учётные записи целевого API. Необязательны: без них проверяются только публичные эндпоинты.",
+               size=XS, color=MUT, gap=12)
+        for title, lv, pv, dash, hint in (
+                ("АККАУНТ 1 — ОСНОВНОЙ («АЛИСА»)", "alice", "alice123", False, None),
+                ("АККАУНТ 2 — ЧУЖОЙ АККАУНТ («БОБ»)", "bob", "bob123", True,
+                 "Нужен для cross-user IDOR: может ли Боб открыть данные Алисы. Необязателен.")):
+            extra = LH(XS) + 8 if hint else 0
+            hh = 130 + extra
+            p.rect(0, p.y, p.w, hh, fill=WHITE, outline=LINED, lw=2, r=4, dash=dash)
+            y = p.y + 12
+            p.text(14, y, title, XS, SUB, bold=True)
+            y += LH(XS) + 8
+            p.line(14, y, p.w - 14, y, fill=LINE, lw=1, dash=True)
+            y += 12
+            if hint:
+                p.text(14, y, hint, XS, MUT)
+                y += LH(XS) + 8
+            fw = (p.w - 28 - 12) // 2
+            for k, (lab, val) in enumerate((("ЛОГИН", lv), ("ПАРОЛЬ", pv))):
+                fx = 14 + k * (fw + 12)
+                p.text(fx, y, lab, XS, MUT, bold=True)
+                field(p, fx, y + LH(XS) + 6, fw, val, size=MO)
+            p.y += hh + 12
+
+    b.y += panel(b, 0, b.y, CW, "АВТОРИЗАЦИЯ", auth, help_q=True) + 16
+
+    sw = (CW - 50) // 6
+    for i, (lab, val) in enumerate((("КРИТИЧНО", "0"), ("ВЫСОКО", "0"), ("СРЕДНЕ", "0"),
+                                    ("НИЗКО", "0"), ("ОЦЕНКА", "100"), ("СТАТУС", "ОЖИДАНИЕ"))):
+        x = i * (sw + 10)
+        b.rect(x, b.y, sw, 88, fill=WHITE, outline=LINE, lw=2, r=4)
+        b.text(x + sw / 2, b.y + 12, lab, XS, SUB, bold=True, center=True)
+        vs = 30 if lab != "СТАТУС" else 20
+        b.text(x + sw / 2, b.y + 44, val, vs, INK, bold=True, mono=True, center=True)
+    b.y += 88 + 14
+    b.rect(0, b.y, CW, 14, fill=HEAD, outline=LINE, lw=2, r=3)
+    b.y += 14 + 6
+    req = "ЗАПРОСОВ 0 / —"
+    b.text(CW - TW(req, XS), b.y, req, XS, MUT)
+    b.y += LH(XS) + 12
+    th = 170
+    b.rect(0, b.y, CW, th, fill=WHITE, outline=LINE, lw=2, r=4)
+    b.text(14, b.y + 12, "> ожидание команды...", MO, MUT, mono=True)
+    for i, w in enumerate((640, 520, 700, 430)):
+        b.rect(14, b.y + 52 + i * 24, w, 10, fill=BLOCK, outline=None, r=3)
+    b.y += th + 16
+    labels = ("СФОРМИРОВАТЬ ОТЧЁТ (HTML / PDF)", "ЭКСПОРТ JSON", "ЭКСПОРТ CSV", "ЭКСПОРТ EXCEL")
+    widths = [TW(t, S, True) + 36 for t in labels]
+    x = CW - sum(widths) - 10 * (len(labels) - 1)
+    for t, w in zip(labels, widths):
+        button(b, x, b.y, t, size=S, width=w)
+        x += w + 10
+    b.y += LH(S) + 14
+    return b
+
 
 def history():
-    d=WF(1600,1120);d.header();d.tabs("ИСТОРИЯ")
-    X,AW,IX,IW=150,1300,170,1260
-    d.box(X,252,AW,330,fill=PANEL,outline=LINE,width=2,r=8);d.label(IX,268,"ДИНАМИКА УЯЗВИМОСТЕЙ")
-    ax,ay,aw,ah=IX+40,300,IW-80,260
-    d.d.line((ax,ay,ax,ay+ah),fill=LINED,width=2);d.d.line((ax,ay+ah,ax+aw,ay+ah),fill=LINED,width=2)
-    for i in range(1,4):d.d.line((ax,ay+ah*i//4,ax+aw,ay+ah*i//4),fill=LINE,width=1)
-    for col,off,dash in [("#4A4A4A",0,[]),("#7A7A7A",14,[12,6]),("#A8A8A8",30,[4,6]),("#C8C8C8",46,[2,8])]:
-        pts=[(ax+10+i*(aw-20)//12,ay+ah-18-off-int(38*math.sin(i/2.1+off))-(i%3)*7) for i in range(13)]
-        for i in range(len(pts)-1):
-            x1,y1=pts[i];x2,y2=pts[i+1]
-            if dash:
-                seg=math.hypot(x2-x1,y2-y1);n=max(1,int(seg//(dash[0]+dash[1])))
-                for k in range(n+1):
-                    t1=min(1,(k*(dash[0]+dash[1]))/seg);t2=min(1,(k*(dash[0]+dash[1])+dash[0])/seg)
-                    d.d.line((x1+(x2-x1)*t1,y1+(y2-y1)*t1,x1+(x2-x1)*t2,y1+(y2-y1)*t2),fill=col,width=3)
-            else:d.d.line((pts[i],pts[i+1]),fill=col,width=3)
-    lx=IX+IW-330
-    for lab,col in [("CRIT","#4A4A4A"),("HIGH","#7A7A7A"),("MED","#A8A8A8"),("LOW","#C8C8C8")]:
-        d.d.line((lx,318,lx+34,318),fill=col,width=4);d.t(lx+42,318,lab,16,SUB,b=True,a="lm");lx+=74
-    d.box(X,602,AW,430,fill=PANEL,outline=LINE,width=2,r=8);d.label(IX,618,"ИСТОРИЯ СКАНИРОВАНИЙ")
-    d.t(IX,668,"> ЦЕЛЬ",16,SUB,b=True,a="lm");d.inp(IX+110,648,IW-110,40,"фильтр по адресу цели…",ph=True,sz=15)
-    cols=[("",44),("ID",60),("ДАТА (МСК)",270),("ЦЕЛЬ",340),("CRIT",60),("HIGH",60),("MED",60),("LOW",60),("ДЕЙСТВИЯ",260)]
-    ty=704;d.box(IX,ty,IW,38+3*72,fill=WHITE,outline=LINE,width=2,r=6);d.d.rectangle((IX,ty,IX+IW,ty+38),fill=HEAD)
-    cx=IX+10
-    for lab,cw in cols:
-        if lab:d.t(cx,ty+19,lab,12 if lab in ("CRIT","HIGH","MED","LOW") else 15,SUB,b=True,a="lm")
-        cx+=cw
-    rows=[(True,"14","02.12.2026 12:04","http://127.0.0.1:8000","2","5","8","4"),
-          (False,"13","02.12.2026 10:15","http://127.0.0.1:8000","0","1","3","2"),
-          (False,"12","01.12.2026 18:30","http://api.test.local","1","4","5","3")]
-    ry=ty+38
-    for row in rows:
-        cx=IX+10;d.chk(cx+4,ry+26,row[0]);cx+=cols[0][1]
-        for i in range(1,8):
-            d.t(cx,ry+36,row[i],16,SUB,m=(i in(1,2,4,5,6,7)),a="lm");cx+=cols[i][1]
-        bx,by=cx,ry+8
-        for k,txt in enumerate(["ОТЧЁТ","ДИАГРАММА","ZIP","УДАЛИТЬ"]):
-            bw=max(96,d.tw(txt,13,True)+22)
-            d.box(bx,by,bw,30,fill=WHITE,outline=LINED if txt=="УДАЛИТЬ" else LINE,width=2,r=4)
-            d.t(bx+bw//2,by+15,txt,13,SUB,b=True,a="mm")
-            if k%2==0:bx+=bw+8
-            else:bx=cx;by+=32
-            if k==0:bx=cx+max(96,d.tw("ОТЧЁТ",13,True)+22)+8
-        ry+=72;d.d.line((IX+8,ry,IX+IW-8,ry),fill=LINE,width=1)
-    d.t(800,986,"‹ НАЗАД    стр. 1 / 3 · показано 1–10 из 24    ВПЕРЁД ›",13,SUB,a="mm")
-    d.btn(X,1052,"ОЧИСТИТЬ ВСЮ ИСТОРИЮ",h=44,sz=14)
-    rx=1450
-    for txt,pr in [("СРАВНИТЬ (0/2)",False),("ОБНОВИТЬ",True),("ЭКСПОРТ ИСТОРИИ (XLSX)",False)]:
-        w=d.tw(txt,14,True)+36;rx-=w;d.btn(rx,1052,txt,h=44,sz=14,primary=pr);rx-=12
-    d.save("mockup_history.png")
+    b = Block(CW)
+    _header(b)
+    _tabs(b, "ИСТОРИЯ")
+
+    def chart(p):
+        ah = 200
+        ax, ay = 40, p.y
+        p.line(ax, ay, ax, ay + ah, fill=LINED, lw=2)
+        p.line(ax, ay + ah, p.w - 10, ay + ah, fill=LINED, lw=2)
+        for i in range(1, 4):
+            p.line(ax, ay + ah * i // 4, p.w - 10, ay + ah * i // 4, fill=LINE, lw=1)
+        for j, (col, dash) in enumerate((("#4A4A4A", False), ("#7A7A7A", (12, 6)), ("#A8A8A8", (4, 6)), ("#C8C8C8", (2, 8)))):
+            pts = [(ax + 10 + i * (p.w - 60) // 12, ay + ah - 24 - j * 16 - int(26 * math.sin(i / 2.1 + j))) for i in range(13)]
+            for i in range(len(pts) - 1):
+                p.line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], fill=col, lw=3, dash=bool(dash))
+        p.y += ah + 16
+        lx = 0
+        for lab, col in (("CRIT", "#4A4A4A"), ("HIGH", "#7A7A7A"), ("MED", "#A8A8A8"), ("LOW", "#C8C8C8")):
+            p.line(lx, p.y + 8, lx + 30, p.y + 8, fill=col, lw=4)
+            p.text(lx + 38, p.y, lab, XS, SUB, bold=True)
+            lx += 38 + TW(lab, XS, True) + 30
+        p.y += LH(XS)
+
+    b.y += panel(b, 0, b.y, CW, "ДИНАМИКА УЯЗВИМОСТЕЙ", chart, help_q=True) + 16
+
+    def table(p):
+        lab = "> ЦЕЛЬ"
+        p.text(0, p.y + 8, lab, S, SUB, bold=True)
+        off = TW(lab, S, True) + 16
+        field(p, off, p.y, p.w - off, "фильтр по адресу цели…", size=S, ph=True, h=LH(S) + 12)
+        p.y += LH(S) + 12 + 16
+        cols = (("", 36), ("ID", 46), ("ДАТА (МСК)", 186), ("ЦЕЛЬ", 280),
+                ("CRIT", 54), ("HIGH", 54), ("MED", 54), ("LOW", 54), ("ДЕЙСТВИЯ", 220))
+        rows = (("14", "02.12.2026 12:04", "http://127.0.0.1:8000", "2", "5", "8", "4", True),
+                ("13", "02.12.2026 10:15", "http://127.0.0.1:8000", "0", "1", "3", "2", False),
+                ("12", "01.12.2026 18:30", "http://api.test.local", "1", "4", "5", "3", False))
+        ty, rh = p.y, 78
+        p.rect(0, ty, p.w, 34 + len(rows) * rh, fill=WHITE, outline=LINE, lw=2, r=4)
+        p.rect(0, ty, p.w, 34, fill=HEAD, outline=None, r=0)
+        cx = 8
+        for name, cw in cols:
+            if name:
+                p.text(cx, ty + 9, name, 15, SUB, bold=True)
+            cx += cw
+        ry = ty + 34
+        for row in rows:
+            cx = 8
+            p.rect(cx + 6, ry + 30, 15, 15, fill=BLOCK2 if row[7] else WHITE, outline=LINED, lw=2, r=2)
+            cx += cols[0][1]
+            for k in (0, 1, 2):
+                p.text(cx + 6, ry + 30, row[k], 17, SUB, mono=True)
+                cx += cols[k + 1][1]
+            for k in range(4):
+                v, cw = row[3 + k], cols[4 + k][1]
+                p.rect(cx + (cw - 34) / 2, ry + 26, 34, 24, fill=WHITE, outline=LINED, lw=1, r=2)
+                p.text(cx + cw / 2, ry + 29, v, 16, INK if v != "0" else MUT, bold=True, center=True)
+                cx += cw
+            for k, t in enumerate(("ОТЧЁТ", "ДИАГРАММА", "ZIP", "УДАЛИТЬ")):
+                button(p, cx + 6 + (k % 2) * 110, ry + 8 + (k // 2) * 36, t, size=15, width=104, h=30)
+            ry += rh
+            p.line(6, ry, p.w - 6, ry, fill=LINE, lw=1)
+        p.y = ty + 34 + len(rows) * rh + 14
+        pg = "‹ НАЗАД    стр. 1 / 3 · показано 1–10 из 24    ВПЕРЁД ›"
+        p.text(p.w / 2, p.y, pg, XS, SUB, center=True)
+        p.y += LH(XS)
+
+    b.y += panel(b, 0, b.y, CW, "ИСТОРИЯ СКАНИРОВАНИЙ", table, help_q=True) + 18
+    button(b, 0, b.y, "ОЧИСТИТЬ ВСЮ ИСТОРИЮ", size=S)
+    x = CW
+    for t, pr in (("СРАВНИТЬ (0/2)", False), ("ОБНОВИТЬ", True), ("ЭКСПОРТ ИСТОРИИ (XLSX)", False)):
+        w = TW(t, S, True) + 36
+        x -= w
+        button(b, x, b.y, t, size=S, primary=pr, width=w)
+        x -= 10
+    b.y += LH(S) + 14
+    return b
+
 
 def vulns():
-    d=WF();d.header()
-    d.t(150,168,"СПРАВОЧНИК УЯЗВИМОСТЕЙ",26,INK,b=True);d.t(1450,176,"← К СКАНЕРУ",15,MUT,a="ra")
-    d.box(150,224,1300,50,fill=WHITE,outline=LINED,width=2,r=8)
-    d.d.ellipse((170,238,194,262),outline=MUT,width=3);d.d.line((192,260,204,272),fill=MUT,width=3)
-    d.t(218,249,"Поиск по названию, CWE или описанию...",18,MUT,a="lm")
-    cards=[("SQL Injection","SQL-инъекция","CRITICAL","CWE-89 · OWASP A03:2021"),
-           ("Broken Object Level Authorization","IDOR / BOLA","CRITICAL","CWE-639 · OWASP API1:2023"),
-           ("Cross-Site Scripting (XSS)","Межсайтовый скриптинг","MEDIUM","CWE-79 · OWASP A07:2021"),
-           ("Security Misconfiguration","Небезопасная конфигурация","MEDIUM","CWE-16 · OWASP A05:2021"),
-           ("Sensitive Data Exposure","Утечка данных","HIGH","CWE-200 · OWASP A02:2021"),
-           ("Rate Limiting","Ограничение запросов","LOW","CWE-770 · OWASP API4:2023")]
-    cw,chh=630,170
-    for i,(en,ru,lv,tags) in enumerate(cards):
-        cx=150+(i%2)*(cw+40);cy=304+(i//2)*(chh+24)
-        d.box(cx,cy,cw,chh,fill=PANEL,outline=LINE,width=2,r=10)
-        bw=d.tw(lv,14,True)+24;d.box(cx+cw-bw-18,cy+16,bw,30,fill=BLOCK,outline=LINED,width=1,r=4)
-        d.t(cx+cw-bw//2-18,cy+31,lv,14,INK,b=True,a="mm")
-        for li,ln in enumerate(d.wrap(en,18,cw-bw-56,b=True)):d.t(cx+20,cy+16+li*26,ln,18,INK,b=True)
-        d.t(cx+20,cy+74,ru,16,SUB)
-        d.bar(cx+20,cy+104,420);d.bar(cx+20,cy+122,340);d.t(cx+20,cy+142,tags,14,MUT,m=True)
-    d.save("mockup_vulns.png")
+    b = Block(CW)
+    b.text(0, b.y, "← НАЗАД К СКАНЕРУ", S, MUT)
+    b.y += LH(S) + 14
+    b.text(0, b.y, "СПРАВОЧНИК УЯЗВИМОСТЕЙ", T, INK, bold=True)
+    b.y += LH(T) + 10
+    b.para("Каждая карточка — одна «дыра» в безопасности сайта или API: что это простыми словами, "
+           "пример из жизни и как её закрыть. Значок показывает, насколько это опасно.", size=S, color=SUB, gap=16)
+
+    def legend(p):
+        x = 0
+        for t in ("КРИТИЧЕСКИЙ РИСК", "ВЫСОКИЙ РИСК", "СРЕДНИЙ РИСК", "НИЗКИЙ РИСК", "БЫСТРЫЙ РЕЖИМ"):
+            x += chip(p, x, p.y, t, size=XS, fill=WHITE if t == "БЫСТРЫЙ РЕЖИМ" else BLOCK) + 10
+        p.y += LH(XS) + 6 + 12
+        p.para("«Быстрый режим» — находка ловится экспресс-сканом. «Ловит проверка» — кодовое имя теста "
+               "сканера (например, check_sqli): те же имена в режиме «Свой» и в отчётах. Коды CWE и OWASP "
+               "совпадают с кодами в отчётах.", size=XS, color=MUT)
+
+    b.y += panel(b, 0, b.y, CW, "Как читать справочник", legend) + 16
+    sh = LH(B) + 16
+    b.rect(0, b.y, CW, sh, fill=WHITE, outline=LINED, lw=2, r=6)
+    b.ellipse(16, b.y + 12, 20, 20, outline=MUT, lw=2)
+    b.line(34, b.y + 30, 44, b.y + 40, fill=MUT, lw=2)
+    b.text(56, b.y + (sh - LH(B)) / 2, "Поиск по названию, CWE или описанию...", B, MUT)
+    b.y += sh + 20
+    b.text(0, b.y, "> Популярные уязвимости", H, INK, bold=True)
+    b.y += LH(H) + 6
+    b.text(0, b.y, "15 самых частых «дыр» — простыми словами, с примерами и уровнем опасности.", XS, MUT)
+    b.y += LH(XS) + 14
+
+    cards = (("SQL Injection", "SQL-инъекция", "CRITICAL", True,
+              "Злоумышленник дописывает свой SQL в запрос и читает чужие данные.",
+              "Параметризованные запросы вместо склейки строк.",
+              "CWE-89 · OWASP A03:2021", "check_sqli"),
+             ("Broken Object Level Authorization", "IDOR / BOLA", "CRITICAL", True,
+              "По чужому id в адресе открывается чужой заказ или профиль.",
+              "Проверять владельца объекта на каждом запросе.",
+              "CWE-639 · OWASP API1:2023", "check_idor"),
+             ("Cross-Site Scripting (XSS)", "Межсайтовый скриптинг", "MEDIUM", True,
+              "Введённый текст возвращается страницей как код и выполняется.",
+              "Экранировать вывод, задать строгую CSP.",
+              "CWE-79 · OWASP A07:2021", "check_xss"),
+             ("Security Misconfiguration", "Небезопасная конфигурация", "MEDIUM", False,
+              "Нет заголовков защиты, открыт CORS, включена отладка.",
+              "Заголовки безопасности, закрытый CORS, отладку выключить.",
+              "CWE-16 · OWASP A05:2021", "check_headers"))
+    cw = (CW - 20) // 2
+    bodies = []
+    for en, ru, lvl, quick, mean, prot, tags, chk in cards:
+        p = Block(cw - 32)
+        x = chip(p, 0, p.y, lvl + " РИСК", size=XS)
+        if quick:
+            chip(p, x + 8, p.y, "БЫСТРЫЙ РЕЖИМ", size=XS, fill=WHITE)
+        p.y += LH(XS) + 6 + 10
+        for ln in WRAP(en, B, p.w, bold=True):
+            p.text(0, p.y, ln, B, INK, bold=True)
+            p.y += LH(B)
+        p.y += 2
+        p.text(0, p.y, ru, S, SUB)
+        p.y += LH(S) + 8
+        p.para("Что это: " + mean, size=XS, color=SUB, gap=6)
+        p.para("Как защититься: " + prot, size=XS, color=SUB, gap=8)
+        p.text(0, p.y, tags, XS, MUT, mono=True)
+        p.y += LH(XS) + 2
+        p.text(0, p.y, "Ловит проверка: " + chk, XS, MUT, mono=True)
+        p.y += LH(XS)
+        bodies.append(p)
+    chh = max(p.y for p in bodies) + 32
+    for i, p in enumerate(bodies):
+        x, y = (i % 2) * (cw + 20), b.y + (i // 2) * (chh + 16)
+        b.rect(x, y, cw, chh, fill=PANEL, outline=LINE, lw=2, r=8)
+        b.merge(p, x + 16, y + 16)
+    b.y += 2 * (chh + 16) + 8
+    b.text(0, b.y, "> Все проверки сканера (34)", H, INK, bold=True)
+    b.y += LH(H) + 6
+    b.text(0, b.y, "Что ищет каждый автоматический тест и ловится ли он в быстром режиме.", XS, MUT)
+    b.y += LH(XS) + 14
+
+    def reg(p):
+        x = chip(p, 0, p.y, "CRITICAL РИСК", size=XS)
+        chip(p, x + 8, p.y, "БЫСТРЫЙ РЕЖИМ", size=XS, fill=WHITE)
+        p.y += LH(XS) + 6 + 10
+        p.text(0, p.y, "SQL Injection", B, INK, bold=True)
+        p.y += LH(B) + 2
+        p.text(0, p.y, "check_sqli", MO, SUB, mono=True)
+        p.y += LH(MO) + 8
+        p.para("Что ищет: ошибки СУБД и изменения ответа при подстановке кавычки и UNION в path-, query- и body-параметры.",
+               size=XS, color=SUB, gap=6)
+        p.para("Как защититься: параметризованные запросы и валидация типов параметров.", size=XS, color=SUB, gap=8)
+        p.text(0, p.y, "Служебная проверка — тест без отдельной карточки уязвимости", XS, MUT)
+        p.y += LH(XS)
+
+    b.y += panel(b, 0, b.y, CW, None, reg)
+    return b
+
 
 def report():
-    d=WF(1600,1240,bg="#EDEDED")
-    rx=1450
-    for txt,pr in [("Закрыть",False),("С диаграммой",False),("Скачать PDF",True),("Скачать всё (ZIP)",True)]:
-        w=d.tw(txt,14,True)+32;rx-=w;d.box(rx,28,w,36,fill=BLOCK2 if pr else WHITE,outline=LINED if pr else LINE,width=2,r=4)
-        d.t(rx+w//2,46,txt,14,INK if pr else SUB,b=True,a="mm");rx-=10
-    px,py,pw,ph=300,88,1000,1120
-    d.d.rectangle((px+6,py+6,px+pw+6,py+ph+6),fill="#DDDDDD");d.d.rectangle((px,py,px+pw,py+ph),fill=WHITE,outline=LINE,width=2)
-    mx,mw=350,900
-    rw=max(d.tw("Документ № 20261202-01",14,True),d.tw("Дата (МСК): 02.12.2026 12:04",12))
-    tsz=20
-    while tsz>12 and d.tw("Отчёт об аудите безопасности API",tsz,True)>1250-rw-30-mx:tsz-=1
-    d.t(mx,124,"Отчёт об аудите безопасности API",tsz,INK,b=True);d.t(mx,162,"DEVSECOPS SECURITY ASSESSMENT",12,MUT,b=True)
-    d.t(1250,128,"Документ № 20261202-01",14,INK,b=True,a="ra");d.t(1250,158,"Дата (МСК): 02.12.2026 12:04",12,SUB,a="ra")
-    d.d.line((mx,186,1250,186),fill=INK,width=2)
-    my=210;d.box(mx,my,mw,176,fill=WHITE,outline=LINE,width=2,r=0)
-    meta=[("Целевой ресурс","http://127.0.0.1:8000"),("Режим сканирования","Полный (34 проверки)"),
-          ("Дата и время (МСК)","02.12.2026 12:04"),("Покрытие","24 эндпоинта, 27 поверхностей, 714/3000 запросов")]
-    kw=max(d.tw(k,13,True) for k,_ in meta)+26
-    for i,(k,v) in enumerate(meta):
-        cy=my+i*44;d.d.rectangle((mx,cy,mx+kw,cy+44),fill=HEAD,outline=LINE,width=1)
-        d.d.rectangle((mx+kw,cy,mx+mw,cy+44),outline=LINE,width=1)
-        d.t(mx+12,cy+22,k,13,SUB,b=True,a="lm");d.t(mx+kw+12,cy+22,v,13,INK,m=(i in(0,2)),a="lm")
-    d.t(mx,406,"СВОДКА РЕЗУЛЬТАТОВ",15,INK,b=True);d.d.line((mx,432,1250,432),fill=LINE,width=1)
-    summ=[("Оценка безопасности","0"),("Критично","2"),("Высоко","5"),("Средне","8"),("Низко","4")]
-    sw=(mw-4*14)//5;sx=mx
-    for lab,val in summ:
-        d.box(sx,450,sw,92,fill=WHITE,outline=LINE,width=2,r=0);d.d.line((sx,450,sx+sw,450),fill=LINED,width=3)
-        d.t(sx+sw//2,484,val,26,INK,b=True,m=True,a="mm");d.t(sx+sw//2,516,lab.replace("Оценка безопасности","Оценка\nбезопасности"),11,MUT,b=True,a="mm");sx+=sw+14
-    d.t(mx,576,"НАЙДЕННЫЕ УЯЗВИМОСТИ",15,INK,b=True);d.d.line((mx,602,1250,602),fill=LINE,width=1)
-    cols=[("Уровень",115),("Тип",155),("Эндпоинт",205),("Описание",210),("Рекомендация",215)]
-    ty=620;d.d.rectangle((mx,ty,mx+mw,ty+36),fill=INK);cx=mx
-    for lab,cw in cols:d.t(cx+10,ty+18,lab,12,WHITE,b=True,a="lm");cx+=cw
-    rows=[("CRITICAL","IDOR (BOLA)","/api/orders/{id}","Доступ к чужим заказам","Проверять владельца объекта"),
-          ("CRITICAL","SQL Injection","/api/users/{id}","Инъекция в параметр id","Параметризованные запросы"),
-          ("HIGH","Data Exposure","/api/config","Секреты в ответе API","Редактировать секреты"),
-          ("MEDIUM","Missing X-Frame","/*","Нет защиты от clickjacking","X-Frame-Options: DENY")]
-    ry=ty+36
-    for row in rows:
-        cx=mx
-        for i,val in enumerate(row):
-            d.d.rectangle((cx,ry,cx+cols[i][1],ry+64),outline=LINE,width=1)
-            if i==0:
-                bw=d.tw(val,11,True)+16;d.box(cx+8,ry+18,bw,26,fill=BLOCK,outline=LINED,width=1,r=2);d.t(cx+8+bw//2,ry+31,val,11,INK,b=True,a="mm")
+    b = Block(CW)
+    x = CW
+    for t, pr in (("Закрыть", False), ("С диаграммой", False), ("Скачать PDF", True), ("Скачать всё (ZIP)", True)):
+        w = TW(t, S, True) + 32
+        x -= w
+        button(b, x, b.y, t, size=S, primary=pr, width=w)
+        x -= 10
+    b.y += LH(S) + 14 + 20
+    px, pw = 20, CW - 40
+    inner = Block(pw - 60)
+    p = inner
+    p.text(0, p.y, "Отчёт об аудите безопасности API", 24, INK, bold=True)
+    right1, right2 = "Документ № 20261202-01", "Дата формирования (МСК): 02.12.2026 12:04"
+    p.text(p.w - TW(right1, 17, True), p.y, right1, 17, INK, bold=True)
+    p.y += LH(24) + 2
+    p.text(0, p.y, "DevSecOps Security Assessment", 15, MUT, bold=True)
+    p.text(p.w - TW(right2, 15), p.y, right2, 15, SUB)
+    p.y += LH(15) + 14
+    p.line(0, p.y, p.w, p.y, fill=INK, lw=2)
+    p.y += 18
+    meta = (("Целевой ресурс", "http://127.0.0.1:8000"), ("Режим сканирования", "Полный (34 проверки)"),
+            ("Дата и время (МСК)", "02.12.2026 12:04"),
+            ("Покрытие", "24 эндпоинта, 27 поверхностей, 714/3000 запросов"))
+    kw = max(TW(k, 16, True) for k, _ in meta) + 26
+    for k, v in meta:
+        p.rect(0, p.y, kw, 40, fill=HEAD, outline=LINE, lw=1, r=0)
+        p.rect(kw, p.y, p.w - kw, 40, fill=None, outline=LINE, lw=1, r=0)
+        p.text(12, p.y + (40 - LH(16)) / 2, k, 16, SUB, bold=True)
+        p.text(kw + 12, p.y + (40 - LH(16)) / 2, v, 16, INK)
+        p.y += 40
+    p.y += 22
+    p.text(0, p.y, "СВОДКА РЕЗУЛЬТАТОВ", 17, INK, bold=True)
+    p.y += LH(17) + 10
+    sw = (p.w - 4 * 12) // 5
+    for i, (lab, val) in enumerate((("Оценка безопасности", "0"), ("Критично", "2"), ("Высоко", "5"),
+                                    ("Средне", "8"), ("Низко", "4"))):
+        sx = i * (sw + 12)
+        p.rect(sx, p.y, sw, 96, fill=WHITE, outline=LINE, lw=2, r=0)
+        p.line(sx, p.y, sx + sw, p.y, fill=LINED, lw=3)
+        p.text(sx + sw / 2, p.y + 14, val, 28, INK, bold=True, mono=True, center=True)
+        lns = WRAP(lab, 14, sw - 10, bold=True)
+        for j, ln in enumerate(lns):
+            p.text(sx + sw / 2, p.y + 58 + j * LH(14), ln, 14, MUT, bold=True, center=True)
+    p.y += 96 + 24
+    p.text(0, p.y, "НАЙДЕННЫЕ УЯЗВИМОСТИ", 17, INK, bold=True)
+    p.y += LH(17) + 10
+    cols = (("Уровень", 110), ("Тип", 150), ("Эндпоинт", 180), ("Описание", 250), ("Рекомендация", 230))
+    p.rect(0, p.y, p.w, 34, fill=INK, outline=None, r=0)
+    cx = 0
+    for name, cw in cols:
+        p.text(cx + 10, p.y + (34 - LH(15)) / 2, name, 15, WHITE, bold=True)
+        cx += cw
+    p.y += 34
+    findings = (("CRITICAL", "IDOR (BOLA)", "/api/orders/{id}", "Доступ к чужим заказам по id", "Проверять владельца объекта"),
+                ("CRITICAL", "SQL Injection", "/api/users/{id}", "Инъекция в параметр id", "Параметризованные запросы"),
+                ("MEDIUM", "Missing X-Frame", "/*", "Нет защиты от clickjacking", "X-Frame-Options: DENY"))
+    for row in findings:
+        cells = [WRAP(v, 16, cols[i][1] - 20, mono=(i == 2)) for i, v in enumerate(row)]
+        rh = max(len(c) for c in cells) * LH(16) + 18
+        cx = 0
+        for i, (_name, cw) in enumerate(cols):
+            p.rect(cx, p.y, cw, rh, fill=None, outline=LINE, lw=1, r=0)
+            if i == 0:
+                bw = TW(row[0], 14, True) + 16
+                p.rect(cx + 8, p.y + (rh - LH(14) - 8) / 2, bw, LH(14) + 8, fill=BLOCK, outline=LINED, lw=1, r=2)
+                p.text(cx + 8 + bw / 2, p.y + (rh - LH(14)) / 2, row[0], 14, INK, bold=True, center=True)
             else:
-                fsz=11 if i==4 else 12
-                lns=d.wrap(val,fsz,cols[i][1]-16,m=(i==2))
-                y0=ry+32-(len(lns)-1)*12
-                for li,ln in enumerate(lns):d.t(cx+10,y0+li*24,ln,fsz,INK if i==1 else SUB,m=(i==2),a="lm")
-            cx+=cols[i][1]
-        ry+=64
-    d.d.line((mx,948,1250,948),fill=LINE,width=1)
-    d.t(mx,962,"Отчёт сформирован автоматически системой DevSecOps Scanner",11,MUT);d.t(1250,962,"02.12.2026 12:04",11,MUT,a="ra")
-    d.save("mockup_report.png")
+                for j, ln in enumerate(cells[i]):
+                    p.text(cx + 10, p.y + 9 + j * LH(16), ln, 16, INK if i == 1 else SUB, mono=(i == 2))
+            cx += cw
+        p.y += rh
+    p.y += 12
+    p.rect(0, p.y, p.w, LH(15) + 16, fill=PANEL, outline=LINE, lw=1, r=0, dash=True)
+    p.text(10, p.y + 8, "Evidence (доказательство): GET /api/orders/2 → HTTP 200 · ответ содержит данные чужого заказа", 15, SUB)
+    p.y += LH(15) + 16 + 18
+    p.line(0, p.y, p.w, p.y, fill=LINE, lw=1)
+    p.y += 10
+    p.text(0, p.y, "Отчёт сформирован автоматически системой DevSecOps Scanner", 15, MUT)
+    foot = "02.12.2026 12:04"
+    p.text(p.w - TW(foot, 15), p.y, foot, 15, MUT)
+    p.y += LH(15)
+    ph = inner.y + 60
+    b.rect(px + 6, b.y + 6, pw, ph, fill="#DDDDDD", outline=None, r=0)
+    b.rect(px, b.y, pw, ph, fill=WHITE, outline=LINE, lw=2, r=0)
+    b.merge(inner, px + 30, b.y + 30)
+    b.y += ph
+    return b
 
-if __name__=="__main__":
-    import sys
-    if len(sys.argv)>1: OUT=sys.argv[1]
-    os.makedirs(OUT,exist_ok=True)
-    print("Каркасные макеты (серо-белые):");login();scanner();history();vulns();report()
+
+def _dash_line(d, x0, y0, x1, y1, fill, lw, on=9, off=7):
+    L = math.hypot(x1 - x0, y1 - y0)
+    if L <= 0:
+        return
+    ux, uy = (x1 - x0) / L, (y1 - y0) / L
+    t = 0.0
+    while t < L:
+        e = min(t + on, L)
+        d.line((x0 + ux * t, y0 + uy * t, x0 + ux * e, y0 + uy * e), fill=fill, width=lw)
+        t = e + off
+
+
+def render(layer, path, w=W, margin=MARGIN, bg=WHITE):
+    h = int(math.ceil(layer.y)) + 2 * margin
+    im = Image.new("RGB", (w, h), bg)
+    d = ImageDraw.Draw(im)
+    for kind, pts, kw in layer.ops:
+        q = [v + margin for v in pts]
+        if kind == "text":
+            d.text((q[0], q[1]), kw["s"], font=F(kw["size"], kw["bold"], kw["mono"]),
+                   fill=kw["color"], anchor="ma" if kw["center"] else "la")
+        elif kind == "rect":
+            x0, y0, x1, y1 = q
+            if kw["dash"]:
+                if kw["fill"]:
+                    d.rounded_rectangle((x0, y0, x1, y1), radius=kw["r"], fill=kw["fill"])
+                for a, c in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))):
+                    _dash_line(d, a[0], a[1], c[0], c[1], kw["outline"] or LINE, kw["lw"])
+            else:
+                d.rounded_rectangle((x0, y0, x1, y1), radius=kw["r"], fill=kw["fill"],
+                                    outline=kw["outline"], width=kw["lw"])
+        elif kind == "ellipse":
+            d.ellipse(tuple(q), outline=kw["outline"], width=kw["lw"])
+        elif kind == "line":
+            if kw["dash"]:
+                _dash_line(d, q[0], q[1], q[2], q[3], kw["fill"], kw["lw"])
+            else:
+                d.line(tuple(q), fill=kw["fill"], width=kw["lw"])
+    im.save(path)
+    return im.size
+
+
+def check(layer, size):
+    w, h = size
+    d = ImageDraw.Draw(Image.new("RGB", (w, h)))
+    boxes = []
+    for kind, pts, kw in layer.ops:
+        if kind != "text":
+            continue
+        bb = d.textbbox((pts[0] + MARGIN, pts[1] + MARGIN), kw["s"],
+                        font=F(kw["size"], kw["bold"], kw["mono"]), anchor="ma" if kw["center"] else "la")
+        boxes.append((kw["s"], bb))
+    probs = []
+    for s, bb in boxes:
+        if bb[0] < 0 or bb[1] < 0 or bb[2] > w or bb[3] > h:
+            probs.append(("вне холста", s[:30]))
+    for i in range(len(boxes)):
+        for j in range(i + 1, len(boxes)):
+            a, c = boxes[i][1], boxes[j][1]
+            if min(a[2], c[2]) - max(a[0], c[0]) > 2 and min(a[3], c[3]) - max(a[1], c[1]) > 2:
+                probs.append(("наложение", boxes[i][0][:22] + " | " + boxes[j][0][:22]))
+    return probs
+
+
+SCREENS = (("login", login), ("scanner", scanner), ("history", history), ("vulns", vulns), ("report", report))
+
+
+def main(out=None):
+    out = out or os.path.join(os.path.dirname(os.path.abspath(__file__)), "mock")
+    os.makedirs(out, exist_ok=True)
+    total = 0
+    for name, fn in SCREENS:
+        layer = fn()
+        path = os.path.join(out, "mockup_%s.png" % name)
+        size = render(layer, path)
+        probs = check(layer, size)
+        total += len(probs)
+        print("  mockup_%s.png %s  проблем: %d" % (name, size, len(probs)))
+        for p in probs[:10]:
+            print("     !", p)
+    return total
+
+
+if __name__ == "__main__":
+    sys.exit(1 if main(sys.argv[1] if len(sys.argv) > 1 else None) else 0)
