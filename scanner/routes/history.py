@@ -31,7 +31,7 @@ router = APIRouter()
 
 
 async def _get_scan_or_404(scan_id: int) -> dict:
-    # Синхронный SQLite не должен блокировать event loop.
+    # Синхронный psycopg2 не должен блокировать event loop.
     scan = await run_in_threadpool(database.get_scan, scan_id)
     if not scan:
         raise HTTPException(status_code=404, detail="Scan not found")

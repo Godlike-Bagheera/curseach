@@ -20,10 +20,13 @@ venv.bak/
 *.swo
 *~
 
-# База сканера (создаётся при первом запуске)
+# Legacy-файлы SQLite (хранилище сканера теперь в PostgreSQL)
 scans.db
 scans.db-wal
 scans.db-shm
+
+# Секреты для docker compose
+.env
 
 # Логи
 *.log

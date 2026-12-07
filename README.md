@@ -42,6 +42,20 @@ HTML / PDF / CSV / XLSX / SARIF / ZIP — с **evidence (запрос/ответ
 Поднимет уязвимую цель (http://127.0.0.1:8000, Swagger — `/docs`) и сканер
 (http://127.0.0.1:8001). Зависимости доустановятся автоматически.
 
+**Нужен PostgreSQL** (хранилище истории сканов). Подключение задаётся переменной
+`DATABASE_URL` (по умолчанию `postgresql://curseach:curseach@localhost:5432/curseach`).
+Поднять Postgres для локального запуска без Docker-приложения:
+
+    docker run -d --name curseach-pg -p 5432:5432 \
+      -e POSTGRES_USER=curseach -e POSTGRES_PASSWORD=curseach -e POSTGRES_DB=curseach \
+      -v curseach_pgdata:/var/lib/postgresql/data postgres:16-alpine
+
+Либо используйте уже установленный PostgreSQL: создайте роль и БД
+(`CREATE ROLE curseach LOGIN PASSWORD 'curseach'; CREATE DATABASE curseach OWNER curseach;`)
+и при необходимости задайте свой `DATABASE_URL`. База создаётся с нуля при первом
+запуске (`init_db()`), перенос старых данных не требуется. Если Postgres недоступен,
+сканер печатает понятное сообщение и завершается, а не падает с трейсбеком.
+
 **Первый запуск:** `start.py` дополнительно скачает Chromium (~150 МБ) для PDF-экспорта
 в `%LOCALAPPDATA%\ms-playwright` (Windows) или `~/.cache/ms-playwright` (Linux/macOS).
 Это разовая операция. Если интернета нет — сканер запустится, все отчёты кроме PDF
@@ -51,8 +65,9 @@ HTML / PDF / CSV / XLSX / SARIF / ZIP — с **evidence (запрос/ответ
 
 Стенд разворачивается на любой машине с Docker (Linux-сервер Ubuntu/Debian,
 macOS, Windows с Docker Desktop) — Python, зависимости и Chromium ставить
-не нужно, всё уже внутри образа. В одном контейнере поднимаются оба сервиса:
-сканер (порт 8001) и учебная цель (порт 8000, доступна сканеру изнутри контейнера).
+не нужно, всё уже внутри образа. Compose поднимает два контейнера: приложение
+(сканер, порт 8001, и учебная цель, порт 8000, доступна сканеру изнутри контейнера)
+и PostgreSQL 16 (`db`) для истории сканов.
 
 ### Требования
 
@@ -93,6 +108,7 @@ macOS, Windows с Docker Desktop) — Python, зависимости и Chromium
     ALLOWED_HOSTS=127.0.0.1,localhost,<IP_СЕРВЕРА>
     SCANNER_ADMIN_PASSWORD=strong-admin-pass
     SCANNER_GUEST_PASSWORD=strong-guest-pass
+    POSTGRES_PASSWORD=strong-db-pass
 
 Затем `docker compose up -d`. Пароли по умолчанию — `admin` / `guest`,
 для публичного сервера обязательно смените их. Полный список переменных —
@@ -103,8 +119,8 @@ macOS, Windows с Docker Desktop) — Python, зависимости и Chromium
 
     docker compose stop     # пауза с сохранением данных
     docker compose start    # продолжить работу
-    docker compose down     # удалить контейнер (история сканов в томе сохраняется)
-    docker compose down -v  # удалить контейнер И историю сканов
+    docker compose down     # удалить контейнеры (история сканов в томе pgdata сохраняется)
+    docker compose down -v  # удалить контейнеры И историю сканов
 
 Логи: `docker compose logs -f`. Статус: `docker compose ps` — в колонке STATUS
 должно быть `healthy` (в образ встроен `HEALTHCHECK` на `GET /healthz`
@@ -113,9 +129,13 @@ macOS, Windows с Docker Desktop) — Python, зависимости и Chromium
 ### Ручной запуск без compose (альтернатива)
 
     docker build -t curseach .
-    docker run -d --name curseach \
+    docker network create curseach-net
+    docker run -d --name curseach-pg --network curseach-net \
+      -e POSTGRES_USER=curseach -e POSTGRES_PASSWORD=curseach -e POSTGRES_DB=curseach \
+      -v curseach_pgdata:/var/lib/postgresql/data postgres:16-alpine
+    docker run -d --name curseach --network curseach-net \
       -p 8001:8001 \
-      -v curseach_data:/data \
+      -e DATABASE_URL=postgresql://curseach:curseach@curseach-pg:5432/curseach \
       curseach
 
 Логи: `docker logs -f curseach`, остановить: `docker stop curseach`.
@@ -123,23 +143,23 @@ macOS, Windows с Docker Desktop) — Python, зависимости и Chromium
 Переменные задаются через `-e` (например, `-e SCANNER_ADMIN_PASSWORD=...`).
 В образе уже предустановлены дефолты для контейнера: `SCANNER_HOST=0.0.0.0`,
 `SCANNER_PORT=8001`, `API_HOST=0.0.0.0`, `API_PORT=8000`,
-`SCANNER_DB_PATH=/data/scans.db`, `SCANNER_ALLOW_PRIVATE_TARGETS=1`.
+`DATABASE_URL=postgresql://curseach:curseach@db:5432/curseach` (хост `db` — имя
+сервиса в `compose.yaml`; при ручном запуске переопределите через `-e`),
+`SCANNER_ALLOW_PRIVATE_TARGETS=1`.
 
-### Volume `/data` и bind-mount
+### Тома: `pgdata` (история) и `/data`
 
-История сканов — SQLite-файл `/data/scans.db`. И `compose.yaml`, и пример выше
-используют именованный том `curseach_data`: он переживает `docker rm` /
+История сканов хранится в PostgreSQL — сервис `db` в `compose.yaml` с именованным
+томом `pgdata:/var/lib/postgresql/data`. Том переживает `docker rm` /
 `docker compose down` и создаётся с нужными правами автоматически.
 
-Bind-mount папки с хоста тоже работает, но контейнер живёт под
-непривилегированным пользователем `appuser` (uid **10001**), и папка должна
-быть доступна ему на запись. Несуществующую папку Docker создаёт от root —
-тогда сканер **упадёт на старте** с
-`sqlite3.OperationalError: unable to open database file`. На Linux подготовьте
-папку заранее:
+Том `curseach_data:/data` в сервисе сканера сохранён для совместимости (файлы,
+которые вы могли складывать рядом со старой SQLite-базой); сама история в нём
+больше не лежит. Bind-mount папки с хоста для `/data` по-прежнему работает, но
+контейнер живёт под непривилегированным пользователем `appuser` (uid **10001**),
+и папка должна быть доступна ему на запись:
 
     mkdir -p data && sudo chown 10001:10001 data
-    docker run -d --name curseach -p 8001:8001 -v "$PWD/data:/data" curseach
 
 ### Сканирование целей вне контейнера
 
@@ -192,7 +212,7 @@ Bind-mount папки с хоста тоже работает, но контей
 | `SCAN_PIN_DNS` | 1 | пиннить проверенный IP (anti-DNS-rebinding) |
 | `SCANNER_ALLOW_PRIVATE_TARGETS` | 1 | разрешить private/loopback цели (учебный стенд) |
 | `ALLOWED_HOSTS` | localhost + Codespaces | разрешённые Origin/хосты |
-| `SCANNER_DB_PATH` | scans.db | файл истории (SQLite, WAL); в образе — `/data/scans.db` |
+| `DATABASE_URL` | postgresql://curseach:curseach@localhost:5432/curseach | подключение к PostgreSQL (история сканов); в compose — хост `db` |
 | `SCANNER_HOST` / `SCANNER_PORT` | 127.0.0.1 / 8001 | адрес и порт сканера (в образе host — `0.0.0.0`) |
 | `API_HOST` / `API_PORT` | 127.0.0.1 / 8000 | адрес и порт учебной цели (в образе host — `0.0.0.0`) |
 
@@ -210,6 +230,10 @@ CSV / XLSX (колонки confidence/CWE/OWASP/evidence), JSON, SARIF 2.1.0
     pip install -r requirements-dev.txt
     pytest -q
 
+Тестам нужен настоящий PostgreSQL: задайте `DATABASE_URL` (в CI поднимается
+сервис-контейнер `postgres:16-alpine`). Если `DATABASE_URL` не задан, `conftest.py`
+сам поднимет временный Postgres через `pgserver` (не работает под root).
+
 Юнит-тесты проверок (httpx.MockTransport, без сети) + **e2e-тест**: поднимается
 учебная цель и сканируется движком с фиксированным seed. В CI: ruff, mypy,
 coverage, smoke-import. Отдельный workflow **Security Scan** сканирует цель
@@ -226,7 +250,7 @@ coverage, smoke-import. Отдельный workflow **Security Scan** скани
 - `templates/` — index, login, `vulns` (справочник), отчёты и диаграмма
 - `static/` — UI: `style.css`, `fonts.css` + `fonts/` (self-hosted JetBrains Mono), `script.js`,
   `history_filter.*` (фильтр истории), `vulns.js` (поиск по справочнику)
-- `database.py` — история сканов (SQLite, WAL)
+- `database.py` — история сканов (PostgreSQL, psycopg2, соединение на операцию)
 - `tests/` — pytest: юнит-тесты проверок и роутов + e2e-скан
 - `Dockerfile`, `compose.yaml`, `.devcontainer/`, `.github/workflows/` — контейнер, Compose, Codespaces, CI и Security Scan
 

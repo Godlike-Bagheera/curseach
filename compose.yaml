@@ -1,6 +1,22 @@
 # Развёртывание одной командой: docker compose up -d --build
 # Подробности — раздел «Docker» в README.md.
 services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: "${POSTGRES_USER:-curseach}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-curseach}"
+      POSTGRES_DB: "${POSTGRES_DB:-curseach}"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-curseach} -d ${POSTGRES_DB:-curseach}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
   curseach:
     build: .
     image: curseach
@@ -12,10 +28,15 @@ services:
     volumes:
       - curseach_data:/data
     environment:
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-curseach}:${POSTGRES_PASSWORD:-curseach}@db:5432/${POSTGRES_DB:-curseach}"
       SCANNER_ADMIN_PASSWORD: "${SCANNER_ADMIN_PASSWORD:-admin}"
       SCANNER_GUEST_PASSWORD: "${SCANNER_GUEST_PASSWORD:-guest}"
       ALLOWED_HOSTS: "${ALLOWED_HOSTS:-127.0.0.1,localhost,::1,*.github.dev,*.githubcodespaces.app,*.preview.app.github.dev}"
+    depends_on:
+      db:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
   curseach_data:
+  pgdata:

@@ -2,7 +2,7 @@
 
 import asyncio
 import os
-import sqlite3
+import psycopg2
 import threading
 import time
 import uuid
@@ -551,7 +551,7 @@ async def scan_engine(task: ScanTask):
                         webhook_url=task.webhook_url or "",
                         project_id=task.project_id,
                     )
-                except sqlite3.OperationalError:
+                except psycopg2.ProgrammingError:
                     database.init_db()  # пересоздаём схему и пробуем ещё раз
                     task.scan_id = database.save_scan(
                         target_url=task.target_url,

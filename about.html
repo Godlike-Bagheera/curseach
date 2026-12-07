@@ -684,7 +684,7 @@ chmod +x run.sh
                 <div class="feature-card">
                     <div class="ftitle">История и аналитика</div>
                     <div class="fdesc">
-                        Все сканы в SQLite. График динамики уязвимостей, экспорт всей истории
+                        Все сканы в PostgreSQL. График динамики уязвимостей, экспорт всей истории
                         в XLSX, удаление отдельных записей.
                     </div>
                 </div>
@@ -1088,11 +1088,11 @@ chmod +x run.sh
                     <polygon points="369,50 381,50 375,62" fill="#888"/>
                 </svg>
 
-                <!-- Нижний ряд: SQLite и Уязвимый стенд -->
+                <!-- Нижний ряд: PostgreSQL и Уязвимый стенд -->
                 <div class="arch-bottom">
                     <div class="arch-box db">
-                        <div class="btitle">SQLite</div>
-                        <div class="bfile">scans.db (история)</div>
+                        <div class="btitle">PostgreSQL</div>
+                        <div class="bfile">БД curseach (история)</div>
                     </div>
                     <div class="arch-box target">
                         <div class="btitle">Уязвимый стенд</div>
@@ -1103,7 +1103,7 @@ chmod +x run.sh
 
                 <div class="arch-caption">
                     Сканер шлёт запросы на стенд, собирает находки,<br>
-                    сохраняет в SQLite, отдаёт в UI и в отчёты.
+                    сохраняет в PostgreSQL, отдаёт в UI и в отчёты.
                 </div>
 
             </div>
@@ -1116,7 +1116,7 @@ chmod +x run.sh
                 <li>В фоновом потоке сканер логинится в стенд, дёргает <code class="inline">/openapi.json</code>
                     с <code class="inline">X-Scan-Start: 1</code> (стенд генерирует новый профиль уязвимостей).</li>
                 <li>Все проверки прогоняются параллельно, находки летят в UI по WebSocket.</li>
-                <li>Результат сохраняется в SQLite (<code class="inline">scans.db</code>) — <em>до</em> того,
+                <li>Результат сохраняется в PostgreSQL (таблица <code class="inline">scans</code>) — <em>до</em> того,
                     как UI получит статус «ГОТОВО».</li>
                 <li>Пользователь может скачать отчёты и посмотреть график динамики.</li>
             </ol>
@@ -1129,7 +1129,7 @@ chmod +x run.sh
             <div class="tree">курсач/
 ├── main.py              <span class="cm"># уязвимая цель (FastAPI)</span>
 ├── web_app.py           <span class="cm"># точка входа сканера (re-export app)</span>
-├── database.py          <span class="cm"># SQLite: история сканов (WAL)</span>
+├── database.py          <span class="cm"># PostgreSQL: история сканов (psycopg2)</span>
 ├── start.py             <span class="cm"># лаунчер: зависимости + два сервера</span>
 ├── run.sh               <span class="cm"># shell-обёртка над start.py</span>
 ├── report_csv.py        <span class="cm"># генерация CSV-отчёта</span>
@@ -1192,7 +1192,7 @@ chmod +x run.sh
                 <tbody>
                     <tr><td><b>FastAPI + uvicorn</b></td><td>Веб-сервер сканера и уязвимого стенда</td></tr>
                     <tr><td><b>httpx</b></td><td>Асинхронные HTTP-запросы к цели</td></tr>
-                    <tr><td><b>SQLite</b></td><td>Хранение истории сканирований</td></tr>
+                    <tr><td><b>PostgreSQL + psycopg2</b></td><td>Хранение истории сканирований (подключение через <code>DATABASE_URL</code>)</td></tr>
                     <tr><td><b>Jinja2</b></td><td>HTML-шаблоны отчётов</td></tr>
                     <tr><td><b>Chart.js</b></td><td>График динамики уязвимостей</td></tr>
                     <tr><td><b>openpyxl</b></td><td>Генерация XLSX-отчётов</td></tr>
@@ -1200,6 +1200,16 @@ chmod +x run.sh
                     <tr><td><b>WebSocket</b></td><td>Живой лог сканирования</td></tr>
                 </tbody>
             </table>
+
+            <p>Хранилище истории — <b>PostgreSQL 16</b>. В Docker Compose он поднимается сам
+            (сервис <code class="inline">db</code>, том <code class="inline">pgdata</code>).
+            Для локального запуска без Docker поднимите Postgres одной командой:</p>
+            <pre class="code">docker run -d --name curseach-pg -p 5432:5432 \
+  -e POSTGRES_USER=curseach -e POSTGRES_PASSWORD=curseach -e POSTGRES_DB=curseach \
+  -v curseach_pgdata:/var/lib/postgresql/data postgres:16-alpine</pre>
+            <p>Подключение задаётся переменной <code class="inline">DATABASE_URL</code>
+            (по умолчанию <code class="inline">postgresql://curseach:curseach@localhost:5432/curseach</code>).
+            Схема создаётся при первом запуске автоматически.</p>
         </section>
 
         <!-- ================= 10 ================= -->
