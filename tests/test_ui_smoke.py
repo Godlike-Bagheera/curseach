@@ -8,11 +8,12 @@ import os
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.request
 
 import pytest
+
+from conftest import drop_test_db, make_test_db
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -33,9 +34,8 @@ def test_ui_smoke():
 
     port = _free_port()
     url = f"http://127.0.0.1:{port}"
-    db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
-    db.close()
-    env = dict(os.environ, SCANNER_DB_PATH=db.name, SCANNER_ADMIN_PASSWORD="admin", SCAN_RPS="0")
+    db_url = make_test_db()
+    env = dict(os.environ, DATABASE_URL=db_url, SCANNER_ADMIN_PASSWORD="admin", SCAN_RPS="0")
     proc = subprocess.Popen(
         [
             sys.executable,
@@ -117,6 +117,7 @@ def test_ui_smoke():
             proc.wait(timeout=5)
         except Exception:
             proc.kill()
+        drop_test_db(db_url)
 
 
 @pytest.mark.e2e
@@ -128,9 +129,8 @@ def test_scan_toast():
 
     port = _free_port()
     url = f"http://127.0.0.1:{port}"
-    db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
-    db.close()
-    env = dict(os.environ, SCANNER_DB_PATH=db.name, SCANNER_ADMIN_PASSWORD="admin", SCAN_RPS="0")
+    db_url = make_test_db()
+    env = dict(os.environ, DATABASE_URL=db_url, SCANNER_ADMIN_PASSWORD="admin", SCAN_RPS="0")
     proc = subprocess.Popen(
         [
             sys.executable,
@@ -191,3 +191,4 @@ def test_scan_toast():
             proc.wait(timeout=5)
         except Exception:
             proc.kill()
+        drop_test_db(db_url)

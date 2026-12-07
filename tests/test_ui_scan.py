@@ -8,11 +8,12 @@ import os
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.request
 
 import pytest
+
+from conftest import drop_test_db, make_test_db
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -46,8 +47,7 @@ def test_ui_real_scan():
     tport, sport = _free_port(), _free_port()
     target = f"http://127.0.0.1:{tport}"
     scanner = f"http://127.0.0.1:{sport}"
-    db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
-    db.close()
+    db_url = make_test_db()
     tproc = subprocess.Popen(
         [
             sys.executable,
@@ -67,7 +67,7 @@ def test_ui_real_scan():
     )
     senv = dict(
         os.environ,
-        SCANNER_DB_PATH=db.name,
+        DATABASE_URL=db_url,
         SCANNER_ADMIN_PASSWORD="admin",
         SCANNER_ALLOW_PRIVATE_TARGETS="1",
         SCAN_RPS="0",
@@ -129,3 +129,4 @@ def test_ui_real_scan():
                 pr.wait(timeout=5)
             except Exception:
                 pr.kill()
+        drop_test_db(db_url)

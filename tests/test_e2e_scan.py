@@ -103,12 +103,10 @@ def test_seeded_quick_scan_finds_known_vulns(target_url):
     assert d["requests_used"] == task.budget.used
 
 
-def test_scan_cancellation(target_url, tmp_path, monkeypatch):
+def test_scan_cancellation(target_url, fresh_db):
     import database
     from scanner.tasks import AccountConfig, ScanTask, scan_engine
 
-    monkeypatch.setattr(database, "DB_PATH", str(tmp_path / "cancel.db"))
-    database.init_db()
     task = ScanTask(target_url, mode="full", seed=SEED, account1=AccountConfig(username="alice", password="alice123"))
     task.cancel_event.set()  # отмена до старта
     asyncio.run(scan_engine(task))

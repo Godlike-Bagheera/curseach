@@ -8,9 +8,7 @@ import database
 import web_app
 
 
-def test_csp_nonce_no_unsafe_inline(tmp_path, monkeypatch):
-    monkeypatch.setattr(database, "DB_PATH", str(tmp_path / "c.db"))
-    database.init_db()
+def test_csp_nonce_no_unsafe_inline(fresh_db):
     database.save_scan(
         "http://t.example",
         0,

@@ -7,7 +7,6 @@
 import datetime
 import io
 import json
-import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,21 +18,17 @@ from scanner import reporting
 
 
 @pytest.fixture()
-def db(tmp_path, monkeypatch):
-    monkeypatch.setattr(database, "DB_PATH", str(tmp_path / "msk.db"))
-    database.init_db()
-    return database.DB_PATH
+def db(fresh_db):
+    return fresh_db
 
 
-def _insert(db_path, scan_date, target="http://t.example", critical=0, high=0, medium=0, low=0):
-    conn = sqlite3.connect(db_path)
-    conn.execute(
-        "INSERT INTO scans (target_url, scan_date, critical, high, medium, low, results_json)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (target, scan_date, critical, high, medium, low, "[]"),
-    )
-    conn.commit()
-    conn.close()
+def _insert(db, scan_date, target="http://t.example", critical=0, high=0, medium=0, low=0):
+    with database._db() as conn:
+        conn.execute(
+            "INSERT INTO scans (target_url, scan_date, critical, high, medium, low, results_json)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (target, scan_date, critical, high, medium, low, "[]"),
+        )
 
 
 # ---------- Хелперы отображения ----------

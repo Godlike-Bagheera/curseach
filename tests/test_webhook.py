@@ -87,6 +87,6 @@ def test_db_webhook_stored():
     database.save_scan("http://wh.example", 0, 0, 0, 0, [], webhook_url="https://h.example/hook")
     latest = database.get_all_scans()[0]
     with database._db() as conn:
-        row = conn.execute("SELECT webhook_url FROM scans WHERE id = ?", (latest["id"],)).fetchone()
+        row = conn.execute("SELECT webhook_url FROM scans WHERE id = %s", (latest["id"],)).fetchone()
     assert row[0] == "https://h.example/hook"
     database.delete_scan(latest["id"])

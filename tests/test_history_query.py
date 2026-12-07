@@ -6,9 +6,7 @@ import database
 import web_app
 
 
-def test_query_scans_filters(tmp_path, monkeypatch):
-    monkeypatch.setattr(database, "DB_PATH", str(tmp_path / "t.db"))
-    database.init_db()
+def test_query_scans_filters(fresh_db):
     database.save_scan("http://a.example", 1, 0, 0, 0, [])
     database.save_scan("http://b.example", 0, 1, 0, 0, [])
     items, total = database.query_scans(target="a.example")

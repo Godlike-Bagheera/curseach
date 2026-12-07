@@ -6,9 +6,7 @@ import database
 import web_app
 
 
-def test_diff_added_fixed(tmp_path, monkeypatch):
-    monkeypatch.setattr(database, "DB_PATH", str(tmp_path / "d.db"))
-    database.init_db()
+def test_diff_added_fixed(fresh_db):
     f_sql = {
         "type": "SQL Injection",
         "endpoint": "/api/users",
