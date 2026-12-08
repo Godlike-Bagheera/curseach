@@ -56,7 +56,6 @@ def _canvas(name):
 def draw_use_case(path):
     c=_canvas("use_case"); ax=c.ax
     from matplotlib.patches import Ellipse
-    c.box(1.10,0.12,4.52,3.90,fc="none",lw=1.0,z=2,rounded=False); c.text(3.36,3.86,"DevSecOps-сканер",fs=10,bold=True)
     left=["Аутентификация","Запуск сканирования","Выбор режима и проверок","Наблюдение журнала (WS)","Остановка скана","Отчёты и экспорт","История и сравнение","Фильтр истории по датам"]
     right=[("Справочник уязвимостей",3.146),("О проекте",2.672),("Запрос OpenAPI и зонды",1.724),("Запрос сведений OSV",0.776)]
     ly=[3.62-i*0.474 for i in range(8)]; ew,eh=2.10,0.30; lx,rx=2.22,4.50
@@ -75,7 +74,6 @@ def draw_use_case(path):
         ax.add_patch(Ellipse((rx,y),ew,eh,fc=BLUE,ec=LINE,lw=0.8,zorder=3)); c.text(rx,y,name,fs=8.5)
     actor(0.55,2.15,"Администратор"); actor(6.05,3.30,"Гость"); actor(6.05,2.05,"Целевое API"); actor(6.05,0.80,"OSV.dev")
     c.arrow((lx+ew/2,ly[1]),(rx-ew/2,right[2][1]),dashed=True)
-    c.ax.text(3.60,2.20,"«include»",fontsize=7.5,ha="center",va="center",color="#444444",rotation=270,zorder=6,bbox={"fc":"white","ec":"none","pad":1.2})
     return c.save(path)
 def draw_er(path):
     c=_canvas("er"); pitch,head,pad=0.165,0.28,0.05
@@ -93,9 +91,6 @@ def draw_er(path):
         "   mode TEXT","   partial INTEGER","   partial_reason TEXT","   endpoints_count INTEGER",
         "   surfaces_count INTEGER","   requests_used INTEGER","   requests_max INTEGER",
         "   webhook_url TEXT","   project_id INTEGER"])
-    note=("Веб-интерфейс (вкладки «Сканер» и «История») работает только с таблицей scans. "
-          "Поля project_id и webhook_url заполняются лишь через REST API и сайтом не используются.")
-    for i,ln in enumerate(c.wrap(note,8,6.0)): c.text(0.12,0.42-i*0.155,ln,fs=8,color="#444444",ha="left")
     return c.save(path)
 def draw_architecture(path):
     c=_canvas("architecture")
