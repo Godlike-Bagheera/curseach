@@ -479,7 +479,7 @@ STACK_TABLE = [
     ["Язык сервера", "Python 3.12 / 3.13", "Асинхронность, типизация, экосистема ИБ"],
     ["Веб-фреймворк", "FastAPI 0.165 + Starlette", "async, WebSocket, валидация Pydantic"],
     ["HTTP-клиент движка", "httpx 0.28 (AsyncClient)", "Асинхронные зонды, таймауты, DNS-пиннинг"],
-    ["ASGI-сервер", "uvicorn 0.54", "Стандартный сервер для FastAPI"],
+    ["ASGI-сервер", "uvicorn 0.55", "Стандартный сервер для FastAPI"],
     ["База данных", "PostgreSQL 16 (psycopg2)", "Серверная СУБД; история сканов, MVCC"],
     ["Шаблоны", "Jinja2 3.1", "Серверный рендеринг страниц и отчётов"],
     ["Клиент", "Нативный JavaScript (ES2020)", "Без сборщика; строгая CSP, офлайн"],
@@ -521,11 +521,13 @@ API_TABLE = [
     ["WS", "/ws/scan/{task_id}", "Поток журнала и статусов", "админ"],
     ["GET", "/report/{html|json|csv|xlsx}/{id}", "Live-отчёты по задаче", "админ"],
     ["GET", "/history", "История сканов (фильтры, пагинация)", "админ"],
+    ["GET", "/history/{id}", "JSON-запись скана", "админ"],
     ["GET", "/history/{id}/view|chart|full", "HTML-страницы отчётов", "админ"],
     ["GET", "/history/{id}/pdf|full/pdf|view/pdf", "Серверный PDF (Chromium)", "админ"],
     ["GET", "/history/{id}/json|csv|sarif|bundle", "Экспорт находок / ZIP-архив", "админ"],
     ["GET", "/history/export.xlsx", "Сводный XLSX по истории", "админ"],
-    ["GET", "/history/diff", "Сравнение двух сканов", "админ"],
+    ["GET", "/history/diff", "Сравнение двух сканов (JSON)", "админ"],
+    ["GET", "/history/diff/view", "Страница сравнения (HTML)", "админ"],
     ["DELETE", "/history/{id} ; /history", "Удаление записи / всей истории", "админ"],
     ["GET", "/vulns", "Справочник уязвимостей и проверок", "все"],
     ["GET", "/about", "Описание проекта", "все"],
@@ -711,7 +713,8 @@ def build_ch1(doc: Document, ctx: Ctx, img: Path) -> None:
            "симулированными ответами (командная инъекция, SSRF, traversal), что исключает риск для "
            "хост-системы.")
     p(doc, "Пользователи системы: администратор сканера (полный доступ — запуск сканов, история, "
-           "отчёты) и гость (только просмотр справочника уязвимостей и описания проекта). "
+           "отчёты) и гость (только просмотр: справочник уязвимостей, описание проекта и главная "
+           "страница в режиме чтения). "
            "Внешними участниками являются целевое REST API и сервис сведений об уязвимостях OSV.dev.")
 
     heading(doc, "1.2. Техническое задание", 2)
@@ -722,8 +725,8 @@ def build_ch1(doc: Document, ctx: Ctx, img: Path) -> None:
     p(doc, "Функциональные требования:")
     for item in [
         "аутентификация пользователей с ролями «администратор» и «гость»;",
-        "запуск сканирования в режимах «быстрый», «полный», «выборочный»;",
-        "выбор произвольного набора проверок в выборочном режиме;",
+        "запуск сканирования в режимах «Быстрый», «Полный», «Свой»;",
+        "выбор произвольного набора проверок в режиме «Свой»;",
         "указание двух учётных записей цели для cross-user проверки IDOR;",
         "наблюдение журнала сканирования в реальном времени (WebSocket);",
         "кооперативная остановка скана с сохранением частичных результатов;",
@@ -853,12 +856,40 @@ LISTING_SCAN = """@router.post("/scan")
 async def start_scan(req: ScanRequest, user: str = Depends(require_admin)):
     if req.mode not in ("quick", "full", "custom"):
         raise HTTPException(status_code=400, detail="Invalid mode")
+    if req.mode == "custom" and not req.checks:
+        raise HTTPException(status_code=400, detail="No checks selected")
+
     url_err = validate_target_url(req.url)
     if url_err:
         raise HTTPException(status_code=400, detail=url_err)
-    task = ScanTask(req.url.strip(), mode=req.mode,
-                    selected_checks=req.checks, account1=req.account1,
-                    account2=req.account2, seed=req.seed)
+
+    webhook_url = (req.webhook_url or "").strip() or None
+    if webhook_url:
+        wh_err = validate_target_url(webhook_url)
+        if wh_err:
+            raise HTTPException(status_code=400, detail=f"webhook: {wh_err}")
+
+    acc1 = req.account1
+    if req.account1_profile_id:
+        p1 = database.get_auth_profile(req.account1_profile_id)
+        if p1:
+            acc1 = AccountConfig(**database.profile_to_account(p1))
+    acc2 = req.account2
+    if req.account2_profile_id:
+        p2 = database.get_auth_profile(req.account2_profile_id)
+        if p2:
+            acc2 = AccountConfig(**database.profile_to_account(p2))
+
+    task = ScanTask(
+        req.url.strip(),
+        mode=req.mode,
+        selected_checks=req.checks,
+        account1=acc1,
+        account2=acc2,
+        seed=req.seed,
+        webhook_url=webhook_url,
+        project_id=req.project_id,
+    )
     task.loop = asyncio.get_running_loop()
     tasks[task.id] = task
     run_scan_in_thread(task)
@@ -886,19 +917,26 @@ LISTING_WS = """function handleWsEvent(data) {
     }
 }"""
 
-LISTING_SARIF = """def results_to_sarif(target_url, scan_date, findings):
-    rules, results = {}, []
+LISTING_SARIF = """    public_base = PUBLIC_URL or "http://127.0.0.1:8001"
+    rules = {}
+    results = []
     for f in findings:
         vtype = f.get("type", "Unknown")
-        sarif_level, _ = _SEVERITY_TO_SARIF.get(f.get("level", "LOW"), ("note", 0.1))
+        level = f.get("level", "LOW")
+        sarif_level, _ = _SEVERITY_TO_SARIF.get(level, ("note", 0.1))
+        details = f.get("details") if isinstance(f.get("details"), dict) else {}
+        evd = redact_evidence(f.get("evidence"))
+        f_msg = {**f, "evidence": evd}
         if vtype not in rules:
             rules[vtype] = {
                 "id": vtype,
+                "name": vtype,
+                "shortDescription": {"text": vtype},
+                "fullDescription": {"text": details.get("plain", vtype)},
                 "helpUri": f"{public_base}/vulns#{slugify(vtype)}",
                 "defaultConfiguration": {"level": sarif_level},
-                "properties": {"security-severity": _SECURITY_SEVERITY[...]},
-            }
-    return {"version": "2.1.0", "runs": [{"tool": {...}, "results": results}]}"""
+                "properties": {"tags": _sarif_tags(details), "security-severity": _SECURITY_SEVERITY.get(level, "2.0")},
+            }"""
 
 
 def build_ch2(doc, ctx, img):
@@ -983,7 +1021,7 @@ def build_ch2(doc, ctx, img):
            "статические файлы, что позволяет применить строгую CSP без unsafe-inline.")
     screenshot_placeholder(doc, ctx, "Главная страница сканера (вкладка «Сканер»)")
     p(doc, "На вкладке «Сканер» размещены поле целевого URL, переключатель режимов (быстрый / "
-           "полный / выборочный), список проверок для выборочного режима, два блока учётных записей "
+           "Полный / Свой), список проверок для режима «Свой», два блока учётных записей "
            "цели (для cross-user IDOR), счётчики находок по уровням и итоговая оценка, прогресс-бар, "
            "терминал журнала и кнопки экспорта. Журнал транслируется по WebSocket; обработчик "
            "событий приведён в листинге. При обрыве соединения выполняется экспоненциальное "
@@ -1002,7 +1040,7 @@ def build_ch2(doc, ctx, img):
     heading(doc, "2.4. Тестирование информационной системы", 2)
     p(doc, "Тестирование организовано на pytest и включает три уровня: юнит-тесты проверок и "
            "утилит на httpx.MockTransport (без сети), сквозные (e2e) тесты с поднятием учебной "
-           "цели и UI-тесты через Playwright. Всего в репозитории 62 тестовых файла и 367 "
+           "цели и UI-тесты через Playwright. Всего в репозитории 61 тестовый файл и 367 "
            "тест-функций. Отдельные группы регрессий закрепляют исправления ложных срабатываний, "
            "единый контракт времени, вёрстку PDF и защиту от SSRF.")
     p(doc, "При локальном прогоне (без Chromium) получено 337 пройденных тестов и 18 пропущенных "
@@ -1095,7 +1133,7 @@ TREE = """curseach/
 ├── checks/              # 34 проверки (injection, xss, access, auth, ...)
 ├── static/              # script.js, style.css, chart.umd.min.js, шрифты
 ├── templates/           # index, login, report, chart, vulns, diff
-├── tests/               # 62 файла, 367 тест-функций
+├── tests/               # 61 файл, 367 тест-функций
 ├── scripts/             # cli, self_scan, gen_about
 ├── docs/kp/             # генератор пояснительной записки (этот скрипт)
 ├── Dockerfile, compose.yaml
