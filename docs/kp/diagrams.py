@@ -87,26 +87,10 @@ def draw_er(path):
         c.text(x+w/2,top-head/2,title,fs=fs,bold=True,z=6)
         for i,f in enumerate(fields): c.text(x+0.10,top-head-pitch*(i+0.5),f,fs=8,mono=True,ha="left",z=6)
         return x,y,w,h,top
-    scans=entity(0.12,4.21,2.55,"scans — история сканирований",["PK id BIGINT IDENTITY","   target_url TEXT","   scan_date TEXT (UTC ISO)","   critical / high INTEGER","   medium / low INTEGER","   results_json TEXT (JSON)","   mode TEXT","   partial INTEGER","   partial_reason TEXT","   endpoints_count INTEGER","   surfaces_count INTEGER","   requests_used INTEGER","   requests_max INTEGER","   webhook_url TEXT","FK project_id INTEGER"])
-    projects=entity(3.35,4.21,2.60,"projects — проекты",["PK id BIGINT IDENTITY","   name TEXT UNIQUE"])
-    profiles=entity(3.35,3.39,2.60,"auth_profiles — учётные записи цели",["PK id BIGINT IDENTITY","   name TEXT UNIQUE","   auth_type TEXT","   username / password TEXT","   api_key_header / value TEXT","   form_fields TEXT (JSON)","   login_path TEXT"])
-    schedules=entity(3.35,1.745,2.60,"schedules — расписания сканов",["PK id BIGINT IDENTITY","   target_url TEXT","   mode TEXT",'   "interval" INTEGER (мин)',"FK profile_id INTEGER","   webhook_url TEXT","   enabled INTEGER","   last_run DOUBLE PRECISION"])
-    def ry(e,i): return e[4]-head-pitch*(i+0.5)
-    def rx(e): return e[0]+e[2]
-    y_fk=ry(scans,14); y_pk=ry(projects,0); x1=rx(scans); x2=projects[0]
-    c.arrow((x1,y_fk),(x2,y_pk))
-    tw=c.text_w("N : 1",8); yl=y_pk-0.30
-    xl=x1+(x2-x1)*(yl-y_fk)/(y_pk-y_fk)
-    c.ax.text(xl-0.10-tw/2,yl,"N : 1",fontsize=8,ha="center",va="center",color="#444444",zorder=6,bbox={"fc":"white","ec":"none","pad":1.0})
-    y_fk2=ry(schedules,4); y_pk2=ry(profiles,0); xs=6.06
-    c.line((rx(schedules),y_fk2),(xs,y_fk2),color=LINE,lw=0.9,z=4)
-    c.line((xs,y_fk2),(xs,y_pk2),color=LINE,lw=0.9,z=4)
-    c.arrow((xs,y_pk2),(rx(profiles),y_pk2))
-    c.ax.text(xs+0.15,(y_fk2+y_pk2)/2,"N : 1",fontsize=8,ha="center",va="center",color="#444444",rotation=90,zorder=6,bbox={"fc":"white","ec":"none","pad":1.0})
-    note=("projects, auth_profiles и schedules используются только через REST API (планирование): "
-          "в веб-интерфейсе (вкладки «Сканер» и «История») их нет. Связи логические (без FOREIGN KEY): "
-          "целостность контролируется кодом.")
-    for i,ln in enumerate(c.wrap(note,8,2.55)): c.text(0.12,1.22-i*0.155,ln,fs=8,color="#444444",ha="left")
+    entity(0.12,4.21,6.05,"scans — история сканирований",["PK id BIGINT IDENTITY","   target_url TEXT","   scan_date TEXT (UTC ISO)","   critical / high INTEGER","   medium / low INTEGER","   results_json TEXT (JSON)","   mode TEXT","   partial INTEGER","   partial_reason TEXT","   endpoints_count INTEGER","   surfaces_count INTEGER","   requests_used INTEGER","   requests_max INTEGER","   webhook_url TEXT","   project_id INTEGER"])
+    note=("Веб-интерфейс (вкладки «Сканер» и «История») работает только с таблицей scans. "
+          "Поля project_id и webhook_url заполняются лишь через REST API и сайтом не используются.")
+    for i,ln in enumerate(c.wrap(note,8,6.0)): c.text(0.12,1.22-i*0.155,ln,fs=8,color="#444444",ha="left")
     return c.save(path)
 def draw_architecture(path):
     c=_canvas("architecture")
@@ -115,7 +99,7 @@ def draw_architecture(path):
     title="DEVSECOPS // СКАНЕР REST API"; fs=9.5
     while fs>8 and c.text_w(title,fs,bold=True)>2.34: fs-=0.5
     c.text(3.25,3.32,title,fs=fs,bold=True)
-    for i,ln in enumerate(["FastAPI, порт 8001","маршруты: вход, сканирование,","история, планирование, профили и др.","движок ScanTask + 34 проверки","отчёты: SARIF / PDF / XLSX / ZIP"]): c.text(3.25,2.90-i*0.30,ln,fs=8)
+    for i,ln in enumerate(["FastAPI, порт 8001","маршруты: вход, сканирование,","история, отчёты, справочник","движок ScanTask + 34 проверки","отчёты: SARIF / PDF / XLSX / ZIP"]): c.text(3.25,2.90-i*0.30,ln,fs=8)
     c.label_box(5.05,2.50,1.35,0.85,["Учебная цель","FastAPI :8000"],fs=9,bold_first=True,fc="#FFF3E0",lead=0.20)
     c.label_box(0.10,0.15,1.50,0.80,["Chromium","(Playwright, PDF)"],fs=8.5,bold_first=True,fc="#FCE4EC",lead=0.19)
     c.label_box(2.30,0.15,1.90,0.80,["PostgreSQL 16","история сканирований"],fs=9,bold_first=True,fc="#F3E5F5",lead=0.20)

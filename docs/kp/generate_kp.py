@@ -385,19 +385,11 @@ def draw_er(path):
             ax.text(x + 0.12, y + h - 0.60 - 0.26 * i, f, ha="left", va="center", fontsize=7.3, family="monospace")
         return (x, y, w, h)
 
-    scans = entity(0.4, 0.7, 3.7, "scans — история сканирований", ["PK id BIGINT IDENTITY", "   target_url TEXT", "   scan_date TEXT (UTC ISO)",
+    entity(0.4, 2.6, 7.2, "scans — история сканирований", ["PK id BIGINT IDENTITY", "   target_url TEXT", "   scan_date TEXT (UTC ISO)",
         "   critical / high INTEGER", "   medium / low INTEGER", "   results_json TEXT (JSON)", "   mode TEXT",
         "   partial INTEGER", "   partial_reason TEXT", "   endpoints_count INTEGER", "   surfaces_count INTEGER",
-        "   requests_used INTEGER", "   requests_max INTEGER", "   webhook_url TEXT", "FK project_id INTEGER"])
-    projects = entity(5.4, 6.3, 3.2, "projects — проекты", ["PK id BIGINT IDENTITY", "   name TEXT UNIQUE"])
-    profiles = entity(5.4, 3.5, 3.7, "auth_profiles — учётные записи цели", ["PK id BIGINT IDENTITY", "   name TEXT UNIQUE", "   auth_type TEXT",
-        "   username / password TEXT", "   api_key_header / value TEXT", "   form_fields TEXT (JSON)", "   login_path TEXT"])
-    schedules = entity(5.4, 0.4, 3.7, "schedules — расписания сканов", ["PK id BIGINT IDENTITY", "   target_url TEXT", "   mode TEXT",
-        '   "interval" INTEGER (мин)', "FK profile_id INTEGER", "   webhook_url TEXT", "   enabled INTEGER", "   last_run DOUBLE PRECISION"])
-    _arrow(ax, (scans[0] + scans[2], 6.9), (projects[0], projects[1] + 0.5), "N : 1")
-    _arrow(ax, (schedules[0] + schedules[2] / 2, schedules[1] + schedules[3]),
-           (profiles[0] + profiles[2] / 2, profiles[1]), "N : 1")
-    ax.text(9.6, 7.4, "projects, auth_profiles, schedules используются только через REST API (планирование):\nв веб-интерфейсе (вкладки «Сканер» и «История») их нет. Связи логические (без FOREIGN KEY): целостность контролируется кодом.",
+        "   requests_used INTEGER", "   requests_max INTEGER", "   webhook_url TEXT", "   project_id INTEGER"])
+    ax.text(0.4, 2.2, "Веб-интерфейс (вкладки «Сканер» и «История») работает только с таблицей scans.\nПоля project_id и webhook_url заполняются лишь через REST API и сайтом не используются.",
             fontsize=8, color="#555555", va="top")
     fig.tight_layout()
     fig.savefig(path, dpi=200, bbox_inches="tight")
@@ -417,7 +409,7 @@ def draw_architecture(path):
     _box(ax, 0.4, 4.6, 2.6, 1.3, "Браузер\nJinja2 + JavaScript", fc="#E8F5E9", bold=True)
     _box(ax, 4.0, 3.0, 4.0, 3.0, "", fc="#EAF1FB")
     ax.text(6.0, 5.6, "DEVSECOPS // СКАНЕР REST API", ha="center", fontsize=10, fontweight="bold")
-    ax.text(6.0, 4.9, "FastAPI, порт 8001 · маршруты: вход,\nсканирование, история, планирование, профили", ha="center", fontsize=8)
+    ax.text(6.0, 4.9, "FastAPI, порт 8001 · маршруты: вход,\nсканирование, история, отчёты, справочник", ha="center", fontsize=8)
     ax.text(6.0, 4.1, "движок ScanTask + 34 проверки", ha="center", fontsize=8)
     ax.text(6.0, 3.5, "отчёты: SARIF / PDF / XLSX / ZIP", ha="center", fontsize=8)
     _box(ax, 9.2, 4.6, 2.4, 1.3, "Учебная цель\nFastAPI :8000", fc="#FFF3E0", bold=True)
@@ -514,29 +506,8 @@ SCANS_TABLE = [
     ["endpoints_count", "Число найденных эндпоинтов", "INTEGER, DEFAULT 0"],
     ["surfaces_count", "Число поверхностей атаки", "INTEGER, DEFAULT 0"],
     ["requests_used / requests_max", "Израсходованный / предельный бюджет", "INTEGER, DEFAULT 0"],
-    ["webhook_url", "Адрес уведомления о завершении", "TEXT, DEFAULT ''"],
-    ["project_id", "Привязка к проекту (логический FK)", "INTEGER"],
-]
-
-PROFILES_TABLE = [
-    ["id", "Код записи (PK)", "BIGINT, IDENTITY (BY DEFAULT)"],
-    ["name", "Название учётной записи (уникальное)", "TEXT, NOT NULL, UNIQUE"],
-    ["auth_type", "Тип (bearer / form / apikey)", "TEXT, DEFAULT 'bearer'"],
-    ["username / password", "Учётные данные", "TEXT"],
-    ["api_key_header / api_key_value", "Заголовок и значение ключа", "TEXT"],
-    ["form_fields", "Поля формы входа (JSON)", "TEXT"],
-    ["login_path", "Путь эндпоинта входа", "TEXT"],
-]
-
-SCHEDULES_TABLE = [
-    ["id", "Код задания (PK)", "BIGINT, IDENTITY (BY DEFAULT)"],
-    ["target_url", "Адрес цели", "TEXT, NOT NULL"],
-    ["mode", "Режим сканирования", "TEXT, DEFAULT 'full'"],
-    ["interval", "Периодичность, мин", "INTEGER, DEFAULT 60"],
-    ["profile_id", "Учётная запись цели (логический FK)", "INTEGER"],
-    ["webhook_url", "Адрес уведомления", "TEXT"],
-    ["enabled", "Включено (1/0)", "INTEGER, DEFAULT 1"],
-    ["last_run", "Время последнего запуска (UNIX)", "DOUBLE PRECISION"],
+    ["webhook_url", "Адрес уведомления о завершении (только через API)", "TEXT, DEFAULT ''"],
+    ["project_id", "Идентификатор проекта (заполняется только через API)", "INTEGER"],
 ]
 
 API_TABLE = [
@@ -555,11 +526,7 @@ API_TABLE = [
     ["GET", "/history/{id}/json|csv|sarif|bundle", "Экспорт находок / ZIP-архив", "админ"],
     ["GET", "/history/export.xlsx", "Сводный XLSX по истории", "админ"],
     ["GET", "/history/diff", "Сравнение двух сканов", "админ"],
-    ["GET", "/history/trend", "Тренд уязвимостей по проекту", "админ"],
     ["DELETE", "/history/{id} ; /history", "Удаление записи / всей истории", "админ"],
-    ["GET / POST / DELETE", "/projects", "Проекты (группировка сканов)", "админ"],
-    ["GET / POST / DELETE", "/schedules", "Расписания сканов", "админ"],
-    ["GET / POST / DELETE", "/auth-profiles", "Сохранённые учётные записи цели", "админ"],
     ["GET", "/vulns", "Справочник уязвимостей и проверок", "все"],
     ["GET", "/about", "Описание проекта", "все"],
     ["GET", "/healthz", "Проверка живости сервиса", "все"],
@@ -744,7 +711,7 @@ def build_ch1(doc: Document, ctx: Ctx, img: Path) -> None:
            "симулированными ответами (командная инъекция, SSRF, traversal), что исключает риск для "
            "хост-системы.")
     p(doc, "Пользователи системы: администратор сканера (полный доступ — запуск сканов, история, "
-           "отчёты, расписания) и гость (только просмотр справочника уязвимостей и описания проекта). "
+           "отчёты) и гость (только просмотр справочника уязвимостей и описания проекта). "
            "Внешними участниками являются целевое REST API и сервис сведений об уязвимостях OSV.dev.")
 
     heading(doc, "1.2. Техническое задание", 2)
@@ -764,8 +731,7 @@ def build_ch1(doc: Document, ctx: Ctx, img: Path) -> None:
         "ведение истории сканов с фильтрами по дате и цели, пагинацией;",
         "сравнение двух сканов (новые и исправленные находки);",
         "график динамики уязвимостей;",
-        "справочник уязвимостей и проверок с поиском;",
-        "расписания сканов, проекты и учётные записи цели (через API).",
+        "справочник уязвимостей и проверок с поиском.",
     ]:
         par = doc.add_paragraph(item, style="List Bullet")
         par.paragraph_format.first_line_indent = Cm(0)
@@ -786,7 +752,7 @@ def build_ch1(doc: Document, ctx: Ctx, img: Path) -> None:
            "на рисунке.")
     table(doc, ctx, "Актёры и их прецеденты", ["Актёр", "Прецеденты"], [
         ["Администратор", "Вход; запуск сканирования; выбор режима и проверок; наблюдение журнала; "
-         "остановка скана; отчёты и экспорт; история и сравнение; расписания, проекты и профили; "
+         "остановка скана; отчёты и экспорт; история и сравнение; "
          "справочник; о проекте"],
         ["Гость", "Вход; просмотр справочника уязвимостей; просмотр описания проекта"],
         ["Целевое API (внешний)", "Предоставление OpenAPI-спеки; ответы на проверочные запросы"],
@@ -803,17 +769,12 @@ def build_ch1(doc: Document, ctx: Ctx, img: Path) -> None:
     p(doc, "В качестве СУБД выбрана PostgreSQL: серверная база с MVCC корректно переживает "
            "параллельную запись из потоков сканирования и чтение из цикла событий веб-сервера, "
            "а развёртывание выполняется одной командой docker compose. "
-           "Логическая модель включает четыре сущности: scans (история сканирований — вкладка «История»), projects "
-           "(проекты — группировка сканов), auth_profiles (сохранённые учётные записи цели) и schedules "
-           "(расписания сканов). Таблицы projects, auth_profiles и schedules используются только через REST API — в веб-интерфейсе (вкладки «Сканер» и «История») их нет. Связи: scans.project_id → projects.id и schedules.profile_id → "
-           "auth_profiles.id (логические, целостность контролируется кодом). ER-диаграмма "
+           "Логическая модель веб-интерфейса включает одну сущность: scans (история сканирований — вкладка «История»). "
+           "Поля project_id и webhook_url заполняются только через REST API и сайтом не используются. ER-диаграмма "
            "приведена на рисунке.")
     figure(doc, ctx, draw_er(img / "er.png"), "ER-диаграмма базы данных")
     table(doc, ctx, "Сущность «История сканирований» (scans)", ["Атрибут", "Описание", "Тип"], SCANS_TABLE)
-    table(doc, ctx, "Сущность «Учётная запись цели» (auth_profiles)", ["Атрибут", "Описание", "Тип"], PROFILES_TABLE)
-    table(doc, ctx, "Сущность «Расписание сканов» (schedules)", ["Атрибут", "Описание", "Тип"], SCHEDULES_TABLE)
-    p(doc, "Сущность projects содержит два атрибута: id (PK, BIGINT) и name (TEXT, UNIQUE). "
-           "Полный список находок каждого скана хранится в поле results_json как JSON-массив; "
+    p(doc, "Полный список находок каждого скана хранится в поле results_json как JSON-массив; "
            "это избавляет от отдельной таблицы находок и упрощает выгрузку отчётов. Для ускорения "
            "выборок истории создан индекс idx_scans_scan_date по убыванию даты скана.")
 
@@ -966,8 +927,7 @@ def build_ch2(doc, ctx, img):
     heading(doc, "2.2. Разработка серверной части", 2)
     p(doc, "Сервер сканера построен на FastAPI. Маршруты сгруппированы в пакете scanner/routes/ "
            "по областям: auth (вход/выход), scan (запуск и наблюдение), history (просмотр и экспорт), "
-           "planning (проекты, расписания сканов, тренд), profiles (учётные записи цели), misc (справочник, "
-           "о проекте, healthz). Состав программного интерфейса приведён в таблице.")
+           "misc (справочник, о проекте, healthz). Состав программного интерфейса приведён в таблице.")
     table(doc, ctx, "Основные эндпоинты сканера", ["Метод", "URL", "Назначение", "Доступ"], API_TABLE)
     p(doc, "Запуск сканирования защищён зависимостью require_admin и валидацией целевого адреса "
            "(anti-SSRF). После проверки создаётся объект ScanTask и запускается в отдельном потоке, "
@@ -1071,9 +1031,9 @@ def build_conclusion(doc):
            "Цель работы достигнута, все поставленные задачи выполнены.")
     p(doc, "Проанализирована предметная область динамического анализа безопасности API и "
            "составлено техническое задание. Спроектированы диаграмма прецедентов (два внутренних "
-           "и два внешних актёра) и схема данных из четырёх сущностей. Обоснован технологический "
+           "и два внешних актёра) и схема данных истории сканирования. Обоснован технологический "
            "стек (Python, FastAPI, httpx, PostgreSQL, Jinja2, нативный JavaScript, Chart.js, "
-           "Playwright). Разработаны база данных PostgreSQL со схемой из четырёх сущностей, серверная "
+           "Playwright). Разработаны база данных PostgreSQL для истории сканирований, серверная "
            "часть с 34 проверками, движком сканирования и семью форматами отчётов, а также "
            "клиентская часть с тёмной темой, журналом реального времени и историей сканов.")
     p(doc, "Проведено многоуровневое тестирование: 367 тест-функций, из которых при локальном "
@@ -1085,8 +1045,7 @@ def build_conclusion(doc):
            "асинхронная разработка на FastAPI; реализация проверок безопасности и работа с "
            "форматом SARIF; серверная генерация PDF; контейнеризация и настройка конвейеров "
            "непрерывной интеграции; работа с системой контроля версий Git.")
-    p(doc, "Перспективы развития: добавление веб-интерфейса для расписаний сканов, webhook и сохранённых учётных записей цели "
-           "(сейчас доступны через API); аутентификация сканера по JWT с ролевой моделью; "
+    p(doc, "Перспективы развития: аутентификация сканера по JWT с ролевой моделью; "
            "новые проверки (GraphQL, gRPC); "
            "интеграция с реальным оборудованием и промышленными конвейерами CI/CD.")
 
