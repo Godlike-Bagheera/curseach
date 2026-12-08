@@ -10,7 +10,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 CM=1/2.54
-FIG_SIZE_CM={"use_case":(16.5,10.95),"er":(16.0,10.94),"architecture":(16.5,9.57),"scan_flow":(11.5,17.32)}
+FIG_SIZE_CM={"use_case":(16.5,10.95),"er":(16.0,8.7),"architecture":(16.5,9.57),"scan_flow":(11.5,17.32)}
 INK="#1A1A1A"; LINE="#333333"; WIRE="#9A9A9A"; BLUE="#EAF1FB"; HEAD="#DCE6F5"
 def _plt():
     import matplotlib; matplotlib.use("Agg")
@@ -87,10 +87,15 @@ def draw_er(path):
         c.text(x+w/2,top-head/2,title,fs=fs,bold=True,z=6)
         for i,f in enumerate(fields): c.text(x+0.10,top-head-pitch*(i+0.5),f,fs=8,mono=True,ha="left",z=6)
         return x,y,w,h,top
-    entity(0.12,4.21,6.05,"scans — история сканирований",["PK id BIGINT IDENTITY","   target_url TEXT","   scan_date TEXT (UTC ISO)","   critical / high INTEGER","   medium / low INTEGER","   results_json TEXT (JSON)","   mode TEXT","   partial INTEGER","   partial_reason TEXT","   endpoints_count INTEGER","   surfaces_count INTEGER","   requests_used INTEGER","   requests_max INTEGER","   webhook_url TEXT","   project_id INTEGER"])
+    entity(0.12,3.32,6.05,"scans — история сканирований",[
+        "PK id BIGINT IDENTITY","   target_url TEXT","   scan_date TEXT (UTC ISO)",
+        "   critical / high INTEGER","   medium / low INTEGER","   results_json TEXT (JSON)",
+        "   mode TEXT","   partial INTEGER","   partial_reason TEXT","   endpoints_count INTEGER",
+        "   surfaces_count INTEGER","   requests_used INTEGER","   requests_max INTEGER",
+        "   webhook_url TEXT","   project_id INTEGER"])
     note=("Веб-интерфейс (вкладки «Сканер» и «История») работает только с таблицей scans. "
           "Поля project_id и webhook_url заполняются лишь через REST API и сайтом не используются.")
-    for i,ln in enumerate(c.wrap(note,8,6.0)): c.text(0.12,1.22-i*0.155,ln,fs=8,color="#444444",ha="left")
+    for i,ln in enumerate(c.wrap(note,8,6.0)): c.text(0.12,0.42-i*0.155,ln,fs=8,color="#444444",ha="left")
     return c.save(path)
 def draw_architecture(path):
     c=_canvas("architecture")
