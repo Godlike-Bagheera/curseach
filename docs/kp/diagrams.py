@@ -88,9 +88,9 @@ def draw_er(path):
         for i,f in enumerate(fields): c.text(x+0.10,top-head-pitch*(i+0.5),f,fs=8,mono=True,ha="left",z=6)
         return x,y,w,h,top
     scans=entity(0.12,4.21,2.55,"scans — история сканирований",["PK id BIGINT IDENTITY","   target_url TEXT","   scan_date TEXT (UTC ISO)","   critical / high INTEGER","   medium / low INTEGER","   results_json TEXT (JSON)","   mode TEXT","   partial INTEGER","   partial_reason TEXT","   endpoints_count INTEGER","   surfaces_count INTEGER","   requests_used INTEGER","   requests_max INTEGER","   webhook_url TEXT","FK project_id INTEGER"])
-    projects=entity(3.35,4.21,2.60,"projects — группы сканов",["PK id BIGINT IDENTITY","   name TEXT UNIQUE"])
-    profiles=entity(3.35,3.39,2.60,"auth_profiles — учётные записи",["PK id BIGINT IDENTITY","   name TEXT UNIQUE","   auth_type TEXT","   username / password TEXT","   api_key_header / value TEXT","   form_fields TEXT (JSON)","   login_path TEXT"])
-    schedules=entity(3.35,1.745,2.60,"schedules — повторные сканы",["PK id BIGINT IDENTITY","   target_url TEXT","   mode TEXT",'   "interval" INTEGER (мин)',"FK profile_id INTEGER","   webhook_url TEXT","   enabled INTEGER","   last_run DOUBLE PRECISION"])
+    projects=entity(3.35,4.21,2.60,"projects — проекты",["PK id BIGINT IDENTITY","   name TEXT UNIQUE"])
+    profiles=entity(3.35,3.39,2.60,"auth_profiles — учётные записи цели",["PK id BIGINT IDENTITY","   name TEXT UNIQUE","   auth_type TEXT","   username / password TEXT","   api_key_header / value TEXT","   form_fields TEXT (JSON)","   login_path TEXT"])
+    schedules=entity(3.35,1.745,2.60,"schedules — расписания сканов",["PK id BIGINT IDENTITY","   target_url TEXT","   mode TEXT",'   "interval" INTEGER (мин)',"FK profile_id INTEGER","   webhook_url TEXT","   enabled INTEGER","   last_run DOUBLE PRECISION"])
     def ry(e,i): return e[4]-head-pitch*(i+0.5)
     def rx(e): return e[0]+e[2]
     y_fk=ry(scans,14); y_pk=ry(projects,0); x1=rx(scans); x2=projects[0]
@@ -103,8 +103,8 @@ def draw_er(path):
     c.line((xs,y_fk2),(xs,y_pk2),color=LINE,lw=0.9,z=4)
     c.arrow((xs,y_pk2),(rx(profiles),y_pk2))
     c.ax.text(xs+0.15,(y_fk2+y_pk2)/2,"N : 1",fontsize=8,ha="center",va="center",color="#444444",rotation=90,zorder=6,bbox={"fc":"white","ec":"none","pad":1.0})
-    note=("projects, auth_profiles и schedules — таблицы REST API (планирование и учётные записи): "
-          "отдельных вкладок на сайте для них нет. Связи логические (без FOREIGN KEY): "
+    note=("projects, auth_profiles и schedules используются только через REST API (планирование): "
+          "в веб-интерфейсе (вкладки «Сканер» и «История») их нет. Связи логические (без FOREIGN KEY): "
           "целостность контролируется кодом.")
     for i,ln in enumerate(c.wrap(note,8,2.55)): c.text(0.12,1.22-i*0.155,ln,fs=8,color="#444444",ha="left")
     return c.save(path)
