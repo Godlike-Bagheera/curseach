@@ -187,7 +187,7 @@ macOS, Windows с Docker Desktop) — Python, зависимости и Chromium
 | Роль  | Логин | Пароль | Права                         |
 |-------|-------|--------|-------------------------------|
 | admin | admin | admin  | сканирование, история, отчёты |
-| guest | guest | guest  | только просмотр «О проекте»   |
+| guest | guest | guest  | только просмотр (справочник, «О проекте»)   |
 
 Креды учебные. Для публичного деплоя **обязательно** переопределите их через env
 (`SCANNER_ADMIN_PASSWORD`, `SCANNER_GUEST_PASSWORD`) и настройте `ALLOWED_HOSTS`.

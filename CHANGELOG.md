@@ -106,10 +106,17 @@
 - Docker base-image запинен по digest; pip install --require-hashes (hash-locked requirements.txt/dev).
 - httpx2 проверен: легитимный преемник httpx (Pydantic / Tom Christie), нужен starlette TestClient — оставлен.
 - Генерация секции проверок about.html из единого источника (scripts/gen_about.py, CI-гейт --check).
-- Auth-профили: bearer/form/apikey, refresh при 401; таблица auth_profiles + CRUD /auth-profiles + выбор/сохранение в UI.
-- Расписания (повторные сканы, тик/минута), проекты (мульти-цели), тренд-график по истории (/history/trend, Chart.js).
-- i18n: переключатель EN/RU в шапке (static/i18n.js, data-i18n, localStorage), каркас + ключевой экран.
-- i18n расширен на экраны входа и справочника /vulns (+ placeholder поиска), подписи auth/истории/планировщика; window.I18N.t() для будущих динамических строк.
+- Auth-профили: bearer/form/apikey, refresh при 401; таблица auth_profiles + CRUD /auth-profiles — только REST API (выбор/сохранение в UI удалены).
+- Тренд-график по истории (/history/trend, Chart.js) — в веб-интерфейсе.
+- Расписания (повторные сканы, тик/минута) и проекты (мульти-цели) — только REST API (/schedules, /projects) и фоновый планировщик; из веб-интерфейса удалены.
+- i18n: каркас static/i18n.js и атрибуты data-i18n сохранены как стабильные селекторы для подсказок и тестов.
+- Переключатель EN/RU и переводы удалены: интерфейс только на русском, RU-тексты зашиты в шаблоны.
+
+### Удалено из веб-интерфейса
+- Проекты (мульти-цели), расписания повторных сканов и выбор/сохранение auth-профилей: элементы UI убраны.
+  REST API (/projects, /schedules, /auth-profiles), фоновый планировщик (scanner/scheduler.py) и таблицы БД
+  сохранены для автоматизации через API.
+- Переключатель EN/RU: интерфейс только на русском (static/i18n.js — заглушка, data-i18n оставлены как селекторы).
 
 ## 1.2.0
 
