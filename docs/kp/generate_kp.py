@@ -347,7 +347,7 @@ def draw_use_case(path):
     left = [uc(4.3, 7.0, "Аутентификация"), uc(4.3, 6.1, "Запуск сканирования"),
             uc(4.3, 5.2, "Выбор режима и проверок"), uc(4.3, 4.3, "Наблюдение журнала (WS)"),
             uc(4.3, 3.4, "Остановка скана"), uc(4.3, 2.5, "Отчёты и экспорт"),
-            uc(4.3, 1.6, "История и сравнение"), uc(4.3, 0.8, "Расписания и профили")]
+            uc(4.3, 1.6, "История и сравнение"), uc(4.3, 0.8, "Фильтр истории по датам")]
     guide = uc(7.7, 6.1, "Справочник уязвимостей")
     about = uc(7.7, 5.2, "О проекте")
     probe = uc(7.7, 3.4, "Запрос OpenAPI и зонды")
@@ -385,19 +385,19 @@ def draw_er(path):
             ax.text(x + 0.12, y + h - 0.60 - 0.26 * i, f, ha="left", va="center", fontsize=7.3, family="monospace")
         return (x, y, w, h)
 
-    scans = entity(0.4, 0.7, 3.7, "scans", ["PK id INTEGER", "   target_url TEXT", "   scan_date TEXT (UTC ISO)",
+    scans = entity(0.4, 0.7, 3.7, "scans — история сканирований", ["PK id BIGINT IDENTITY", "   target_url TEXT", "   scan_date TEXT (UTC ISO)",
         "   critical / high INTEGER", "   medium / low INTEGER", "   results_json TEXT (JSON)", "   mode TEXT",
         "   partial INTEGER", "   partial_reason TEXT", "   endpoints_count INTEGER", "   surfaces_count INTEGER",
         "   requests_used INTEGER", "   requests_max INTEGER", "   webhook_url TEXT", "FK project_id INTEGER"])
-    projects = entity(5.4, 6.3, 3.2, "projects", ["PK id INTEGER", "   name TEXT UNIQUE"])
-    profiles = entity(5.4, 3.5, 3.7, "auth_profiles", ["PK id INTEGER", "   name TEXT UNIQUE", "   auth_type TEXT",
+    projects = entity(5.4, 6.3, 3.2, "projects — группы сканов", ["PK id BIGINT IDENTITY", "   name TEXT UNIQUE"])
+    profiles = entity(5.4, 3.5, 3.7, "auth_profiles — учётные записи", ["PK id BIGINT IDENTITY", "   name TEXT UNIQUE", "   auth_type TEXT",
         "   username / password TEXT", "   api_key_header / value TEXT", "   form_fields TEXT (JSON)", "   login_path TEXT"])
-    schedules = entity(5.4, 0.4, 3.7, "schedules", ["PK id INTEGER", "   target_url TEXT", "   mode TEXT",
-        "   interval INTEGER (мин)", "FK profile_id INTEGER", "   webhook_url TEXT", "   enabled INTEGER", "   last_run REAL"])
+    schedules = entity(5.4, 0.4, 3.7, "schedules — повторные сканы", ["PK id BIGINT IDENTITY", "   target_url TEXT", "   mode TEXT",
+        '   "interval" INTEGER (мин)', "FK profile_id INTEGER", "   webhook_url TEXT", "   enabled INTEGER", "   last_run DOUBLE PRECISION"])
     _arrow(ax, (scans[0] + scans[2], 6.9), (projects[0], projects[1] + 0.5), "N : 1")
     _arrow(ax, (schedules[0] + schedules[2] / 2, schedules[1] + schedules[3]),
            (profiles[0] + profiles[2] / 2, profiles[1]), "N : 1")
-    ax.text(9.6, 7.4, "Связи логические (без FOREIGN KEY):\nцелостность контролируется кодом.",
+    ax.text(9.6, 7.4, "projects, auth_profiles, schedules — таблицы REST API (вкладок на сайте нет).\nСвязи логические (без FOREIGN KEY): целостность контролируется кодом.",
             fontsize=8, color="#555555", va="top")
     fig.tight_layout()
     fig.savefig(path, dpi=200, bbox_inches="tight")
@@ -416,12 +416,12 @@ def draw_architecture(path):
     ax.axis("off")
     _box(ax, 0.4, 4.6, 2.6, 1.3, "Браузер\nJinja2 + JavaScript", fc="#E8F5E9", bold=True)
     _box(ax, 4.0, 3.0, 4.0, 3.0, "", fc="#EAF1FB")
-    ax.text(6.0, 5.6, "Сканер — FastAPI :8001", ha="center", fontsize=10, fontweight="bold")
-    ax.text(6.0, 4.9, "routes (auth/scan/history/\nplanning/profiles/misc)", ha="center", fontsize=8)
-    ax.text(6.0, 4.1, "движок ScanTask + checks (34)", ha="center", fontsize=8)
-    ax.text(6.0, 3.5, "reporting (SARIF/PDF/XLSX/ZIP)", ha="center", fontsize=8)
+    ax.text(6.0, 5.6, "DEVSECOPS // СКАНЕР REST API", ha="center", fontsize=10, fontweight="bold")
+    ax.text(6.0, 4.9, "FastAPI, порт 8001 · маршруты: вход,\nсканирование, история, планирование, профили", ha="center", fontsize=8)
+    ax.text(6.0, 4.1, "движок ScanTask + 34 проверки", ha="center", fontsize=8)
+    ax.text(6.0, 3.5, "отчёты: SARIF / PDF / XLSX / ZIP", ha="center", fontsize=8)
     _box(ax, 9.2, 4.6, 2.4, 1.3, "Учебная цель\nFastAPI :8000", fc="#FFF3E0", bold=True)
-    _box(ax, 4.6, 0.5, 2.8, 1.0, "PostgreSQL 16\nБД curseach", fc="#F3E5F5")
+    _box(ax, 4.6, 0.5, 2.8, 1.0, "PostgreSQL 16\nистория сканирований", fc="#F3E5F5")
     _box(ax, 9.2, 0.9, 2.4, 1.0, "OSV.dev\n(внешний сервис)", fc="#FFFDE7")
     _box(ax, 0.4, 0.9, 2.6, 1.0, "Chromium\n(Playwright, PDF)", fc="#FCE4EC")
     _arrow(ax, (3.0, 5.2), (4.0, 5.2), "HTTP / WS")
@@ -519,8 +519,8 @@ SCANS_TABLE = [
 ]
 
 PROFILES_TABLE = [
-    ["id", "Код профиля (PK)", "BIGINT, IDENTITY (BY DEFAULT)"],
-    ["name", "Имя профиля (уникальное)", "TEXT, NOT NULL, UNIQUE"],
+    ["id", "Код записи (PK)", "BIGINT, IDENTITY (BY DEFAULT)"],
+    ["name", "Название учётной записи (уникальное)", "TEXT, NOT NULL, UNIQUE"],
     ["auth_type", "Тип (bearer / form / apikey)", "TEXT, DEFAULT 'bearer'"],
     ["username / password", "Учётные данные", "TEXT"],
     ["api_key_header / api_key_value", "Заголовок и значение ключа", "TEXT"],
@@ -529,14 +529,14 @@ PROFILES_TABLE = [
 ]
 
 SCHEDULES_TABLE = [
-    ["id", "Код расписания (PK)", "BIGINT, IDENTITY (BY DEFAULT)"],
+    ["id", "Код задания (PK)", "BIGINT, IDENTITY (BY DEFAULT)"],
     ["target_url", "Адрес цели", "TEXT, NOT NULL"],
     ["mode", "Режим сканирования", "TEXT, DEFAULT 'full'"],
     ["interval", "Периодичность, мин", "INTEGER, DEFAULT 60"],
-    ["profile_id", "Профиль авторизации (логический FK)", "INTEGER"],
+    ["profile_id", "Учётная запись цели (логический FK)", "INTEGER"],
     ["webhook_url", "Адрес уведомления", "TEXT"],
     ["enabled", "Включено (1/0)", "INTEGER, DEFAULT 1"],
-    ["last_run", "Время последнего запуска (UNIX)", "REAL"],
+    ["last_run", "Время последнего запуска (UNIX)", "DOUBLE PRECISION"],
 ]
 
 API_TABLE = [
@@ -558,8 +558,8 @@ API_TABLE = [
     ["GET", "/history/trend", "Тренд уязвимостей по проекту", "админ"],
     ["DELETE", "/history/{id} ; /history", "Удаление записи / всей истории", "админ"],
     ["GET / POST / DELETE", "/projects", "Проекты (группировка сканов)", "админ"],
-    ["GET / POST / DELETE", "/schedules", "Периодические сканы", "админ"],
-    ["GET / POST / DELETE", "/auth-profiles", "Профили авторизации цели", "админ"],
+    ["GET / POST / DELETE", "/schedules", "Повторные сканы по расписанию", "админ"],
+    ["GET / POST / DELETE", "/auth-profiles", "Сохранённые учётные записи цели", "админ"],
     ["GET", "/vulns", "Справочник уязвимостей и проверок", "все"],
     ["GET", "/about", "Описание проекта", "все"],
     ["GET", "/healthz", "Проверка живости сервиса", "все"],
@@ -765,7 +765,7 @@ def build_ch1(doc: Document, ctx: Ctx, img: Path) -> None:
         "сравнение двух сканов (новые и исправленные находки);",
         "график динамики уязвимостей;",
         "справочник уязвимостей и проверок с поиском;",
-        "периодические сканы, проекты и профили авторизации (через API).",
+        "повторные сканы по расписанию, проекты и учётные записи цели (через API).",
     ]:
         par = doc.add_paragraph(item, style="List Bullet")
         par.paragraph_format.first_line_indent = Cm(0)
@@ -803,16 +803,16 @@ def build_ch1(doc: Document, ctx: Ctx, img: Path) -> None:
     p(doc, "В качестве СУБД выбрана PostgreSQL: серверная база с MVCC корректно переживает "
            "параллельную запись из потоков сканирования и чтение из цикла событий веб-сервера, "
            "а развёртывание выполняется одной командой docker compose. "
-           "Логическая модель включает четыре сущности: scans (результаты сканирований), projects "
-           "(проекты для группировки), auth_profiles (профили авторизации цели) и schedules "
-           "(периодические сканы). Связи: scans.project_id → projects.id и schedules.profile_id → "
+           "Логическая модель включает четыре сущности: scans (история сканирований — вкладка «История»), projects "
+           "(проекты — группировка сканов по целям), auth_profiles (сохранённые учётные записи цели) и schedules "
+           "(повторные сканы по расписанию). Таблицы projects, auth_profiles и schedules используются через REST API — отдельных вкладок в веб-интерфейсе для них нет. Связи: scans.project_id → projects.id и schedules.profile_id → "
            "auth_profiles.id (логические, целостность контролируется кодом). ER-диаграмма "
            "приведена на рисунке.")
     figure(doc, ctx, draw_er(img / "er.png"), "ER-диаграмма базы данных")
-    table(doc, ctx, "Сущность «Скан» (scans)", ["Атрибут", "Описание", "Тип"], SCANS_TABLE)
-    table(doc, ctx, "Сущность «Профиль авторизации» (auth_profiles)", ["Атрибут", "Описание", "Тип"], PROFILES_TABLE)
-    table(doc, ctx, "Сущность «Расписание» (schedules)", ["Атрибут", "Описание", "Тип"], SCHEDULES_TABLE)
-    p(doc, "Сущность projects содержит два атрибута: id (PK, INTEGER) и name (TEXT, UNIQUE). "
+    table(doc, ctx, "Сущность «История сканирований» (scans)", ["Атрибут", "Описание", "Тип"], SCANS_TABLE)
+    table(doc, ctx, "Сущность «Учётная запись цели» (auth_profiles)", ["Атрибут", "Описание", "Тип"], PROFILES_TABLE)
+    table(doc, ctx, "Сущность «Повторный скан по расписанию» (schedules)", ["Атрибут", "Описание", "Тип"], SCHEDULES_TABLE)
+    p(doc, "Сущность projects содержит два атрибута: id (PK, BIGINT) и name (TEXT, UNIQUE). "
            "Полный список находок каждого скана хранится в поле results_json как JSON-массив; "
            "это избавляет от отдельной таблицы находок и упрощает выгрузку отчётов. Для ускорения "
            "выборок истории создан индекс idx_scans_scan_date по убыванию даты скана.")
@@ -966,7 +966,7 @@ def build_ch2(doc, ctx, img):
     heading(doc, "2.2. Разработка серверной части", 2)
     p(doc, "Сервер сканера построен на FastAPI. Маршруты сгруппированы в пакете scanner/routes/ "
            "по областям: auth (вход/выход), scan (запуск и наблюдение), history (просмотр и экспорт), "
-           "planning (проекты, расписания, тренд), profiles (профили авторизации), misc (справочник, "
+           "planning (проекты, повторные сканы, тренд), profiles (учётные записи цели), misc (справочник, "
            "о проекте, healthz). Состав программного интерфейса приведён в таблице.")
     table(doc, ctx, "Основные эндпоинты сканера", ["Метод", "URL", "Назначение", "Доступ"], API_TABLE)
     p(doc, "Запуск сканирования защищён зависимостью require_admin и валидацией целевого адреса "
@@ -1085,8 +1085,8 @@ def build_conclusion(doc):
            "асинхронная разработка на FastAPI; реализация проверок безопасности и работа с "
            "форматом SARIF; серверная генерация PDF; контейнеризация и настройка конвейеров "
            "непрерывной интеграции; работа с системой контроля версий Git.")
-    p(doc, "Перспективы развития: добавление веб-интерфейса для расписаний, webhook и профилей "
-           "авторизации (сейчас доступны через API); аутентификация сканера по JWT с ролевой моделью; "
+    p(doc, "Перспективы развития: добавление веб-интерфейса для повторных сканов по расписанию, webhook и сохранённых учётных записей цели "
+           "(сейчас доступны через API); аутентификация сканера по JWT с ролевой моделью; "
            "новые проверки (GraphQL, gRPC); "
            "интеграция с реальным оборудованием и промышленными конвейерами CI/CD.")
 

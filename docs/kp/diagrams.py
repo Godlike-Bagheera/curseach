@@ -57,7 +57,7 @@ def draw_use_case(path):
     c=_canvas("use_case"); ax=c.ax
     from matplotlib.patches import Ellipse
     c.box(1.10,0.12,4.52,3.90,fc="none",lw=1.0,z=2,rounded=False); c.text(3.36,3.86,"DevSecOps-сканер",fs=10,bold=True)
-    left=["Аутентификация","Запуск сканирования","Выбор режима и проверок","Наблюдение журнала (WS)","Остановка скана","Отчёты и экспорт","История и сравнение","Расписания и профили"]
+    left=["Аутентификация","Запуск сканирования","Выбор режима и проверок","Наблюдение журнала (WS)","Остановка скана","Отчёты и экспорт","История и сравнение","Фильтр истории по датам"]
     right=[("Справочник уязвимостей",3.146),("О проекте",2.672),("Запрос OpenAPI и зонды",1.724),("Запрос сведений OSV",0.776)]
     ly=[3.62-i*0.474 for i in range(8)]; ew,eh=2.10,0.30; lx,rx=2.22,4.50
     def actor(x,y,name):
@@ -82,37 +82,43 @@ def draw_er(path):
     def entity(x,top,w,title,fields):
         h=head+pitch*len(fields)+pad; y=top-h
         c.box(x,y,w,h,fc="#FFFFFF",z=3,rounded=False); c.box(x,top-head,w,head,fc=HEAD,z=4,rounded=False)
-        c.text(x+w/2,top-head/2,title,fs=9,bold=True,z=6)
+        fs=9
+        while fs>7.5 and c.text_w(title,fs,bold=True)>w-0.14: fs-=0.5
+        c.text(x+w/2,top-head/2,title,fs=fs,bold=True,z=6)
         for i,f in enumerate(fields): c.text(x+0.10,top-head-pitch*(i+0.5),f,fs=8,mono=True,ha="left",z=6)
         return x,y,w,h,top
-    scans=entity(0.12,4.21,2.55,"scans",["PK id BIGINT IDENTITY","   target_url TEXT","   scan_date TEXT (UTC ISO)","   critical / high INTEGER","   medium / low INTEGER","   results_json TEXT (JSON)","   mode TEXT","   partial INTEGER","   partial_reason TEXT","   endpoints_count INTEGER","   surfaces_count INTEGER","   requests_used INTEGER","   requests_max INTEGER","   webhook_url TEXT","FK project_id INTEGER"])
-    projects=entity(3.35,4.21,2.60,"projects",["PK id BIGINT IDENTITY","   name TEXT UNIQUE"])
-    profiles=entity(3.35,3.39,2.60,"auth_profiles",["PK id BIGINT IDENTITY","   name TEXT UNIQUE","   auth_type TEXT","   username / password TEXT","   api_key_header / value TEXT","   form_fields TEXT (JSON)","   login_path TEXT"])
-    schedules=entity(3.35,1.745,2.60,"schedules",["PK id BIGINT IDENTITY","   target_url TEXT","   mode TEXT",'   "interval" INTEGER (мин)',"FK profile_id INTEGER","   webhook_url TEXT","   enabled INTEGER","   last_run DOUBLE PRECISION"])
-    def ry(e,i): return e[4]-head-pitch*(i+0.5)   # вертикальный центр строки i
+    scans=entity(0.12,4.21,2.55,"scans — история сканирований",["PK id BIGINT IDENTITY","   target_url TEXT","   scan_date TEXT (UTC ISO)","   critical / high INTEGER","   medium / low INTEGER","   results_json TEXT (JSON)","   mode TEXT","   partial INTEGER","   partial_reason TEXT","   endpoints_count INTEGER","   surfaces_count INTEGER","   requests_used INTEGER","   requests_max INTEGER","   webhook_url TEXT","FK project_id INTEGER"])
+    projects=entity(3.35,4.21,2.60,"projects — группы сканов",["PK id BIGINT IDENTITY","   name TEXT UNIQUE"])
+    profiles=entity(3.35,3.39,2.60,"auth_profiles — учётные записи",["PK id BIGINT IDENTITY","   name TEXT UNIQUE","   auth_type TEXT","   username / password TEXT","   api_key_header / value TEXT","   form_fields TEXT (JSON)","   login_path TEXT"])
+    schedules=entity(3.35,1.745,2.60,"schedules — повторные сканы",["PK id BIGINT IDENTITY","   target_url TEXT","   mode TEXT",'   "interval" INTEGER (мин)',"FK profile_id INTEGER","   webhook_url TEXT","   enabled INTEGER","   last_run DOUBLE PRECISION"])
+    def ry(e,i): return e[4]-head-pitch*(i+0.5)
     def rx(e): return e[0]+e[2]
-    # scans.project_id (FK, строка 14) -> projects.id (PK, строка 0)
     y_fk=ry(scans,14); y_pk=ry(projects,0); x1=rx(scans); x2=projects[0]
     c.arrow((x1,y_fk),(x2,y_pk))
     tw=c.text_w("N : 1",8); yl=y_pk-0.30
-    xl=x1+(x2-x1)*(yl-y_fk)/(y_pk-y_fk)           # подпись сбоку от линии, не на ней
+    xl=x1+(x2-x1)*(yl-y_fk)/(y_pk-y_fk)
     c.ax.text(xl-0.10-tw/2,yl,"N : 1",fontsize=8,ha="center",va="center",color="#444444",zorder=6,bbox={"fc":"white","ec":"none","pad":1.0})
-    # schedules.profile_id (FK, строка 4) -> auth_profiles.id (PK, строка 0), обход справа
     y_fk2=ry(schedules,4); y_pk2=ry(profiles,0); xs=6.06
     c.line((rx(schedules),y_fk2),(xs,y_fk2),color=LINE,lw=0.9,z=4)
     c.line((xs,y_fk2),(xs,y_pk2),color=LINE,lw=0.9,z=4)
     c.arrow((xs,y_pk2),(rx(profiles),y_pk2))
     c.ax.text(xs+0.15,(y_fk2+y_pk2)/2,"N : 1",fontsize=8,ha="center",va="center",color="#444444",rotation=90,zorder=6,bbox={"fc":"white","ec":"none","pad":1.0})
-    for i,ln in enumerate(c.wrap("Связи логические (без FOREIGN KEY): целостность контролируется кодом.",8,2.55)): c.text(0.12,1.15-i*0.16,ln,fs=8,color="#444444",ha="left")
+    note=("projects, auth_profiles и schedules — таблицы REST API (планирование и учётные записи): "
+          "отдельных вкладок на сайте для них нет. Связи логические (без FOREIGN KEY): "
+          "целостность контролируется кодом.")
+    for i,ln in enumerate(c.wrap(note,8,2.55)): c.text(0.12,1.22-i*0.155,ln,fs=8,color="#444444",ha="left")
     return c.save(path)
 def draw_architecture(path):
     c=_canvas("architecture")
     c.label_box(0.10,2.50,1.35,0.85,["Браузер","Jinja2 + JS"],fs=9,bold_first=True,fc="#E8F5E9",lead=0.20)
-    c.box(2.00,1.30,2.50,2.25,fc=BLUE); c.text(3.25,3.32,"Сканер — FastAPI :8001",fs=9.5,bold=True)
-    for i,ln in enumerate(["routes: auth / scan / history /","planning / profiles / misc","движок ScanTask + checks (34)","reporting: SARIF / PDF / XLSX / ZIP"]): c.text(3.25,2.90-i*0.30,ln,fs=8)
+    c.box(2.00,1.30,2.50,2.25,fc=BLUE)
+    title="DEVSECOPS // СКАНЕР REST API"; fs=9.5
+    while fs>8 and c.text_w(title,fs,bold=True)>2.34: fs-=0.5
+    c.text(3.25,3.32,title,fs=fs,bold=True)
+    for i,ln in enumerate(["FastAPI, порт 8001","маршруты: вход, сканирование,","история, планирование, профили и др.","движок ScanTask + 34 проверки","отчёты: SARIF / PDF / XLSX / ZIP"]): c.text(3.25,2.90-i*0.30,ln,fs=8)
     c.label_box(5.05,2.50,1.35,0.85,["Учебная цель","FastAPI :8000"],fs=9,bold_first=True,fc="#FFF3E0",lead=0.20)
     c.label_box(0.10,0.15,1.50,0.80,["Chromium","(Playwright, PDF)"],fs=8.5,bold_first=True,fc="#FCE4EC",lead=0.19)
-    c.label_box(2.30,0.15,1.90,0.80,["PostgreSQL 16","БД curseach"],fs=9,bold_first=True,fc="#F3E5F5",lead=0.20)
+    c.label_box(2.30,0.15,1.90,0.80,["PostgreSQL 16","история сканирований"],fs=9,bold_first=True,fc="#F3E5F5",lead=0.20)
     c.label_box(5.05,0.15,1.35,0.80,["OSV.dev","(внешний сервис)"],fs=8.5,bold_first=True,fc="#FFFDE7",lead=0.19)
     c.arrow((1.45,2.92),(2.00,2.92),"HTTP / WS",fs=7.5,ly=0.13)
     c.arrow((4.50,2.92),(5.05,2.92)); c.text(4.775,3.13,"HTTP-\nзонды",fs=7.5,color="#444444")
