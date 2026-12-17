@@ -6,6 +6,10 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 5
     labels: ["dependencies"]
+    ignore:
+      # uvloop запинен на 0.23.0 (tests/test_start_deps.py::test_uvloop_skipped_on_windows):
+      # кроссплатформенный bootstrap на готовых wheels. Любое обновление версии ломает тест.
+      - dependency-name: "uvloop"
     groups:
       python-minor-patch:
         patterns: ["*"]
@@ -24,3 +28,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    ignore:
+      # База Docker запинена на python:3.12-slim (tests/test_supply_chain.py::test_dockerfile_digest_and_require_hashes).
+      # Разрешены только обновления digest внутри 3.12-slim, без смены версии Python.
+      - dependency-name: "python"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
