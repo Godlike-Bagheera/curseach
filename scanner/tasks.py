@@ -221,6 +221,7 @@ class ScanTask:
         self.surfaces_count = 0
 
         self.queue: asyncio.Queue[dict] = asyncio.Queue(maxsize=QUEUE_MAXSIZE)
+        self._event_seq = 0  # сквозная нумерация WS-событий: дедупликация реплея на клиенте
         self.loop: asyncio.AbstractEventLoop | None = None
 
     @property
@@ -279,6 +280,8 @@ class ScanTask:
         довезти новое. Это критично для {'type': 'complete'}: без этого
         финальный маркер мог потеряться, и WS-цикл в ws_scan висел бы вечно.
         """
+        self._event_seq += 1
+        event["seq"] = self._event_seq
         try:
             self.queue.put_nowait(event)
             return

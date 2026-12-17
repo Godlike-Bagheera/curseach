@@ -310,6 +310,7 @@ let scanComplete = false;
 let scanInProgress = false;
 let scanCompleteToastShown = false;   // защита от двойного тоста «Проверка завершена»
 let scanFinalStatus = null;           // последний статус скана (для текста тоста)
+let lastSeq = 0;                      // последний обработанный seq WS-события (дедуп реплея)
 
 function scheduleWsReconnect() {
     if (!scanInProgress || scanComplete || !taskId) return;
@@ -372,8 +373,14 @@ function showScanCompleteToastOnce() {
 }
 
 function handleWsEvent(data) {
+    // Дедупликация реплея: события из очереди с seq <= lastSeq уже покрыты init-снапшотом.
+    if (data.type !== 'init' && data.seq) {
+        if (data.seq <= lastSeq) return;
+        lastSeq = data.seq;
+    }
     switch (data.type) {
         case 'init':
+            lastSeq = data.seq || 0;
             clearTerminal();
             (data.logs || []).forEach(appendTerminal);
             setStatus(data);
@@ -433,6 +440,7 @@ async function startScan() {
     scanInProgress = true;
     scanComplete = false;
     scanCompleteToastShown = false;   // сброс флага тоста на новый скан
+    lastSeq = 0;                      // новый скан — нумерация событий начинается заново
     wsReconnectAttempts = 0;
     wsReconnecting = false;
     showToast('Сканирование запущено…');
@@ -769,7 +777,12 @@ async function loadHistory(page) {
                         if (!confirm('Удалить скан #' + s.id + '?')) return;
                         try {
                             const r = await fetch(`/history/${s.id}`, { method: 'DELETE' });
-                            if (r.ok) { loadHistory(); loadHistoryChart(); } else alert('Ошибка удаления');
+                            if (r.ok) {
+                                // Удалён последний скан на странице — уходим на предыдущую,
+                                // иначе список пустеет до следующего клика.
+                                if (cachedScans.length <= 1 && historyPage > 0) historyPage -= 1;
+                                loadHistory(); loadHistoryChart();
+                            } else alert('Ошибка удаления');
                         } catch (e) { alert('Ошибка: ' + e.message); }
                     } });
                 const targetCell = el('td', { className: 'col-target url-cell', title: s.target_url }, [

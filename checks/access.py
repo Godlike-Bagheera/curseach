@@ -116,7 +116,9 @@ async def check_idor(ctx: ScanContext, endpoints: list[str]) -> list[dict]:
             seen_endpoints.add(ep)
 
     sensitive_keywords = ["keys", "admin", "system", "config", "settings", "internal", "debug"]
-    base = await _safe_get(ctx.client, f"{ctx.target_url}/__nonexistent_baseline_idor__")
+    # Проба «без аутентификации» — анонимным клиентом: ctx.client авторизован (account1),
+    # иначе находка ложно заявляет доступ без auth.
+    base = await _safe_get(ctx.anon_client, f"{ctx.target_url}/__nonexistent_baseline_idor__")
     base_status = base.status_code if base is not None else None
     base_body = _norm_body(base) if base is not None else None
     for ep in endpoints:
@@ -126,7 +128,7 @@ async def check_idor(ctx: ScanContext, endpoints: list[str]) -> list[dict]:
             continue
         if "{" in ep or _is_auth_endpoint(ep):
             continue
-        r = await _safe_get(ctx.client, f"{ctx.target_url}{ep}")
+        r = await _safe_get(ctx.anon_client, f"{ctx.target_url}{ep}")
         if r is None:
             continue
         if r.status_code == 200:

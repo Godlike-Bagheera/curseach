@@ -132,6 +132,7 @@ async def ws_scan(websocket: WebSocket, task_id: str):
         {
             "type": "init",
             "logs": list(task.logs),
+            "seq": task._event_seq,
             "status": task.status,
             "progress": task.progress,
             "critical_count": task.critical_count,
