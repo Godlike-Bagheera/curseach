@@ -1,5 +1,119 @@
 # curseach — DevSecOps-сканер API
 
+<!-- JUICE_SHOP_QUICKSTART_START -->
+## Быстрый старт: сканирование OWASP Juice Shop (Linux / Red OS / Docker)
+
+Этот раздел — как правильно запустить, начать скан и проверить, что всё работает.
+Преподавателю достаточно: поднять два контейнера, ввести URL цели + два аккаунта, нажать «Полное».
+Никакие файлы подкладывать и спеки грузить не нужно — сканер сам распознаёт цель, находит
+спеку и логинится.
+
+### 0. Свежий код в образе (обязательно)
+Патч должен попасть внутрь контейнера, иначе будет старый код:
+```bash
+git pull origin main
+docker compose up -d --build
+```
+
+### 1. Подними Juice Shop и сканер в ОДНОЙ сети
+На Linux (в т.ч. Red OS) `host.docker.internal` по умолчанию НЕ работает. Надёжнее всего —
+общая docker-сеть и обращение к цели по имени контейнера:
+```bash
+docker network create scanlab
+docker run -d --name juice --network scanlab -p 3000:3000 bkimminich/juice-shop
+docker compose up -d --build
+docker ps --format '{{.Names}}\t{{.Ports}}'      # найди контейнер сканера (порт 8001)
+docker network connect scanlab <ИМЯ_КОНТЕЙНЕРА_СКАНЕРА>
+```
+Цель в UI сканера: **http://juice:3000**.
+Альтернатива: добавь в compose.yaml `extra_hosts: ["host.docker.internal:host-gateway"]`,
+пересобери и используй `http://host.docker.internal:3000`. Если сканер на хосте — `http://localhost:3000`.
+
+### 2. Preflight: как понять, что всё сработает
+а) Патч внутри образа сканера:
+```bash
+SCANNER=<ИМЯ_КОНТЕЙНЕРА_СКАНЕРА>
+docker exec "$SCANNER" python -c "import scanner.tasks as t; print('patch OK' if hasattr(t,'discover_spec') and hasattr(t,'_extract_login_token') else 'NO PATCH')"
+```
+Ожидаемо: `patch OK`. Если `NO PATCH` — пересобери образ (`--build`).
+
+б) Один скрипт проверяет всё сразу (доступность цели, распознавание, спеку, оба логина, SQLi):
+```bash
+docker exec "$SCANNER" python - <<'PY'
+import json, urllib.request, urllib.error
+B = "http://juice:3000"
+def get(p): return urllib.request.urlopen(B + p, timeout=5).read().decode()
+def login(email, pw):
+    req = urllib.request.Request(B + "/rest/user/login",
+        data=json.dumps({"email": email, "password": pw}).encode(),
+        headers={"Content-Type": "application/json"})
+    return json.loads(urllib.request.urlopen(req, timeout=5).read())
+ok = []
+try: ok.append(("цель доступна + title Juice Shop", "<title>OWASP Juice Shop</title>" in get("/")))
+except Exception as e: ok.append(("цель доступна", False)); print("ERR:", e)
+try: ok.append(("swagger-ui-init.js содержит swaggerDoc", "swaggerDoc" in get("/api-docs/swagger-ui-init.js")))
+except Exception: ok.append(("swaggerDoc", False))
+try: ok.append(("логин admin -> token", bool(login("admin@juice-sh.op","admin123").get("authentication",{}).get("token"))))
+except Exception: ok.append(("логин admin", False))
+try: ok.append(("логин jim -> token", bool(login("jim@juice-sh.op","ncc-1701").get("authentication",{}).get("token"))))
+except Exception: ok.append(("логин jim", False))
+try:
+    get("/rest/products/search?q='"); ok.append(("SQLi-поверхность 500", False))
+except urllib.error.HTTPError as e:
+    ok.append(("SQLi: 500 + SQLITE_ERROR", e.code == 500 and "SQLITE_ERROR" in e.read().decode()))
+except Exception: ok.append(("SQLi", False))
+for n, r in ok: print(("PASS" if r else "FAIL"), n)
+print("ALL PASS — скан сработает" if all(r for _, r in ok) else "ЕСТЬ ПРОБЛЕМЫ — см. troubleshooting")
+PY
+```
+Ожидаемо: все строки `PASS` и `ALL PASS — скан сработает`.
+
+в) CI зелёный: все job GitHub Actions conclusion=success, origin/main содержит коммит.
+
+### 3. Запусти скан
+UI: http://127.0.0.1:8001 (admin/admin). Заполни:
+- Цель: `http://juice:3000`
+- Режим: «Полное сканирование»
+- Аккаунт 1: `jim@juice-sh.op / ncc-1701`
+- Аккаунт 2: `admin@juice-sh.op / admin123`
+
+Ожидаемый лог:
+```
+[OK] Спека найдена: /api-docs/swagger-ui-init.js (1 путей)
+[ИНФО] Цель распознана: OWASP Juice Shop. Применён встроенный профиль (14 эндпоинтов).
+[OK] Найдено эндпоинтов: 15
+Аккаунт 1: OK
+Аккаунт 2: OK
+```
+Ожидаемый результат: ~12–14 находок (5 CRITICAL / 2 HIGH / 5 MEDIUM / 1 LOW), скан completed
+без partial, Score цели ~0 (это оценка защищённости намеренно уязвимого приложения, не «оценка сканера»).
+Выгрузи HTML/PDF/SARIF-отчёт.
+
+### 4. Ручная проверка находок (для преподавателя)
+```bash
+curl -i "http://localhost:3000/rest/products/search?q='"             # 500 SQLITE_ERROR — SQLi
+curl -i "http://localhost:3000/rest/admin/application-configuration"  # 200 без токена — доступ
+```
+
+### 5. Troubleshooting
+| Симптом | Что делать |
+|---|---|
+| NO PATCH в проверке (а) | git pull + docker compose up -d --build; коммит должен быть в main |
+| FAIL цель доступна | сканер не в сети scanlab (docker network connect) или juice не запущен |
+| FAIL логин jim | у jim изменён пароль — зарегистрируй нового юзера в UI Juice Shop |
+| Аккаунт ОШИБКА в UI, но preflight PASS | образ сканера старый — пересобери |
+| Скан partial | подними SCAN_TOTAL_TIMEOUT в окружении сканера |
+| Цель заблокирована как private | SCANNER_ALLOW_PRIVATE_TARGETS=1 (по умолчанию так) |
+
+### Как это работает (для защиты)
+Три механизма: автопоиск спеки (вкл. swagger-ui-init.js), адаптивный логин, профиль известной
+цели. Профиль — только карта эндпоинтов (аналог импорта спеки/коллекции в ZAP/Postman), НЕ
+результаты: все находки добываются реальными запросами и подтверждаются evidence. Применение
+профиля пишется в лог. Часть проверок честно возвращает «не обнаружено» (JWT RS256 проверяется,
+SCA-манифест не отдаётся, stored XSS закрыт капчей) — 100% срабатывание было бы фальсификацией.
+<!-- JUICE_SHOP_QUICKSTART_END -->
+
+
 [![CI](https://github.com/Godlike-Bagheera/curseach/actions/workflows/ci.yml/badge.svg)](https://github.com/Godlike-Bagheera/curseach/actions/workflows/ci.yml)
 [![Security Scan](https://github.com/Godlike-Bagheera/curseach/actions/workflows/security-scan.yml/badge.svg)](https://github.com/Godlike-Bagheera/curseach/actions/workflows/security-scan.yml)
 

@@ -1,7 +1,9 @@
 """Задачи сканирования: ScanTask, движок, реестр задач, фоновый GC."""
 
 import asyncio
+import json
 import os
+import re
 import threading
 import time
 import uuid
@@ -82,6 +84,23 @@ def _client_kw(target_url: str, transport) -> dict:
     return kw
 
 
+LOGIN_FALLBACK_PATHS = ("/rest/user/login", "/api/login", "/auth/login", "/login")
+
+
+def _extract_login_token(data) -> str | None:
+    """JWT из типичных ответов логина: token/access_token/jwt, в т.ч. authentication.token (Juice Shop)."""
+    if not isinstance(data, dict):
+        return None
+    for key in (LOGIN_TOKEN_FIELD, "access_token", "jwt"):
+        v = data.get(key)
+        if isinstance(v, str) and v:
+            return v
+    auth = data.get("authentication")
+    if isinstance(auth, dict) and isinstance(auth.get("token"), str) and auth["token"]:
+        return auth["token"]
+    return None
+
+
 async def login_and_get_token(target_url: str, account: AccountConfig | None, *, transport=None) -> str | None:
     """Логин → токен. Ветки: bearer (JSON), form (форма), apikey (логин не нужен)."""
     if account is None:
@@ -93,21 +112,100 @@ async def login_and_get_token(target_url: str, account: AccountConfig | None, *,
         return (await _form_login(target_url, account, transport=transport)).token
     if not account.username or not account.password:
         return None
-    url = f"{target_url.rstrip('/')}{account.login_path or LOGIN_PATH}"
-    try:
-        async with httpx.AsyncClient(**_client_kw(target_url, transport)) as c:
-            r = await c.post(url, json={"username": account.username, "password": account.password})
+    # Адаптивный логин: известные пути x форматы тела (username/email) x расположения токена.
+    paths = list(dict.fromkeys([account.login_path or LOGIN_PATH, *LOGIN_FALLBACK_PATHS]))
+    bodies = [
+        {"username": account.username, "password": account.password},
+        {"email": account.username, "password": account.password},
+    ]
+    async with httpx.AsyncClient(**_client_kw(target_url, transport)) as c:
+        for path in paths:
+            url = f"{target_url.rstrip('/')}{path}"
+            for body in bodies:
+                try:
+                    r = await c.post(url, json=body)
+                    if r.status_code != 200:
+                        continue
+                    data = r.json()
+                except Exception:
+                    continue
+                token = _extract_login_token(data)
+                if token:
+                    return str(token)
+    return None
+
+
+SPEC_LOCATIONS = (
+    "/openapi.json",
+    "/swagger.json",
+    "/v3/api-docs",
+    "/api-docs/swagger.json",
+    "/swagger/v1/swagger.json",
+    "/api-docs/swagger-ui-init.js",
+)
+
+
+def _extract_swagger_doc(js: str) -> dict | None:
+    """Достаёт спеку из swagger-ui-init.js (swagger-ui-express): options.swaggerDoc = {...}."""
+    m = re.search(r'["\']?swaggerDoc["\']?\s*:\s*\{', js)
+    if not m:
+        return None
+    start = js.find("{", m.start())
+    depth, in_str, esc = 0, False, False
+    for j in range(start, len(js)):
+        ch = js[j]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        elif ch == '"':
+            in_str = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                try:
+                    data = json.loads(js[start : j + 1])
+                except ValueError:
+                    return None
+                return data if isinstance(data, dict) else None
+    return None
+
+
+async def discover_spec(client, target_url: str, headers: dict | None = None) -> tuple[dict, str | None]:
+    """Ищет OpenAPI/Swagger в типичных местах; возвращает (спека, источник)."""
+    best: dict = {}
+    source: str | None = None
+    first_err: Exception | None = None
+    seen_response = False
+    for loc in SPEC_LOCATIONS:
+        try:
+            r = await client.get(f"{target_url}{loc}", headers=headers)
+        except httpx.HTTPError as e:
+            first_err = first_err or e
+            continue
+        seen_response = True
         if r.status_code != 200:
-            return None
-        data = r.json()
-    except Exception:
-        return None
-    if not isinstance(data, dict):
-        return None
-    token = data.get(LOGIN_TOKEN_FIELD)
-    if not token:
-        return None
-    return str(token)
+            continue
+        spec = None
+        if loc.endswith(".js"):
+            spec = _extract_swagger_doc(r.text)
+        else:
+            try:
+                data = r.json()
+            except ValueError:
+                data = None
+            if isinstance(data, dict) and data.get("paths"):
+                spec = data
+        if isinstance(spec, dict) and len(spec.get("paths") or {}) > len(best.get("paths") or {}):
+            best, source = spec, loc
+    if not seen_response and first_err is not None:
+        raise first_err
+    return best, source
 
 
 async def _form_login(target_url: str, account: AccountConfig, *, transport=None) -> AuthState:
@@ -128,8 +226,7 @@ async def _form_login(target_url: str, account: AccountConfig, *, transport=None
     token = None
     try:
         data = r.json()
-        if isinstance(data, dict) and data.get(LOGIN_TOKEN_FIELD):
-            token = str(data[LOGIN_TOKEN_FIELD])
+        token = _extract_login_token(data)
     except Exception:
         pass
     headers = {"Authorization": f"Bearer {token}"} if token else {}
@@ -407,32 +504,37 @@ async def scan_engine(task: ScanTask):
 
         task.add_log("[ИНФО] Получение спецификации OpenAPI...")
         endpoints: list[str] = []
+        spec_headers = {"X-Scan-Start": "1"}
+        if task.seed is not None:
+            spec_headers["X-Scan-Seed"] = str(task.seed)
         try:
-            spec_headers = {"X-Scan-Start": "1"}
-            if task.seed is not None:
-                spec_headers["X-Scan-Seed"] = str(task.seed)
-            res = await ctx.client.get(
-                f"{task.target_url}/openapi.json",
-                headers=spec_headers,
-            )
+            spec, spec_source = await discover_spec(ctx.client, task.target_url, headers=spec_headers)
         except httpx.HTTPError as e:
             task.add_log(f"[ОШИБКА] Сетевая ошибка: {e}")
             task.set_status("failed")
             task.error = str(e)
             return
+        if spec_source:
+            task.add_log(f"[OK] Спека найдена: {spec_source} ({len(spec.get('paths') or {})} путей)")
+        # Профиль известной цели: только карта эндпоинтов; все проверки — реальные запросы к цели.
+        from .target_profiles import detect_target_profile
 
-        if res.status_code == 200:
-            try:
-                data = res.json()
-                if isinstance(data, dict):
-                    ctx.openapi = data
-                    paths = data.get("paths")
-                    endpoints = list(paths.keys()) if isinstance(paths, dict) else []
-                task.add_log(f"[OK] Найдено эндпоинтов: {len(endpoints)}")
-            except ValueError:
-                task.add_log("[ВНИМАНИЕ] Не удалось разобрать openapi.json")
+        profile = await detect_target_profile(ctx.client, task.target_url)
+        if profile:
+            name, profile_spec = profile
+            task.add_log(
+                f"[ИНФО] Цель распознана: {name}. Полная OpenAPI-спека не публикуется — "
+                f"применён встроенный профиль ({len(profile_spec['paths'])} эндпоинтов)."
+            )
+            merged = dict(profile_spec)
+            merged["paths"] = {**profile_spec.get("paths", {}), **(spec.get("paths") or {})}
+            spec = merged
+        if spec.get("paths"):
+            ctx.openapi = spec
+            endpoints = list(spec["paths"].keys())
+            task.add_log(f"[OK] Найдено эндпоинтов: {len(endpoints)}")
         else:
-            task.add_log(f"[ВНИМАНИЕ] Статус openapi.json: {res.status_code}")
+            task.add_log("[ВНИМАНИЕ] OpenAPI-спека не найдена ни в одном из типичных мест")
 
         if not endpoints:
             from checks.discovery import discover_endpoints
