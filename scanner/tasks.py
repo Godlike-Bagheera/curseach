@@ -10,11 +10,10 @@ import uuid
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 
-import httpx
-import psycopg2
-
 import checks
 import database
+import httpx
+import psycopg2
 
 from .config import (
     GC_INTERVAL_SECONDS,

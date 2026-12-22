@@ -5,6 +5,7 @@ import json
 
 import httpx
 
+from scanner.target_profiles import detect_target_profile
 from scanner.tasks import (
     AccountConfig,
     _extract_login_token,
@@ -12,7 +13,6 @@ from scanner.tasks import (
     discover_spec,
     login_and_get_token,
 )
-from scanner.target_profiles import detect_target_profile
 
 NL = chr(10)
 
@@ -45,7 +45,10 @@ def test_login_fallback_juice_shop():
         return httpx.Response(401)
 
     acc = AccountConfig(username="admin@juice-sh.op", password="admin123")
-    assert asyncio.run(login_and_get_token("http://127.0.0.1:9", acc, transport=httpx.MockTransport(handler))) == "JWT.TEST"
+    assert (
+        asyncio.run(login_and_get_token("http://127.0.0.1:9", acc, transport=httpx.MockTransport(handler)))
+        == "JWT.TEST"
+    )
 
 
 def test_login_default_contract_first():
