@@ -48,6 +48,7 @@ CHECKED_BY = {
 }
 CHECK_VULN = {
     "check_sqli": "SQL Injection",
+    "check_nosqli": "NoSQL Injection",
     "check_xss": "Reflected XSS",
     "check_hidden_paths": "Hidden Path",
     "check_idor": "Broken Access Control",
@@ -75,6 +76,7 @@ CHECK_VULN = {
     "check_osv_sca": "Vulnerable Dependency (OSV)",
     "check_ssrf": "Server-Side Request Forgery",
     "check_path_traversal": "Path Traversal",
+    "check_null_byte": "Null Byte Injection",
     "check_open_redirect": "Open Redirect",
     "check_cookie_flags": "Insecure Cookie Flags",
     "check_stored_xss": "Stored XSS",
@@ -95,6 +97,8 @@ REGISTRY_RU: dict[str, str] = {
     "Business Logic Error": "Ошибки бизнес-логики",
     "Missing Pagination": "Нет пагинации",
     "GraphQL Introspection": "GraphQL-интроспекция",
+    "NoSQL Injection": "NoSQL-инъекция",
+    "Null Byte Injection": "Null-byte обход фильтра файлов",
 }
 
 # Дополнительные якоря реестра: одна проверка ловит несколько типов из VULN_DESCRIPTIONS,
@@ -164,6 +168,8 @@ CWE_RU = {
     "CWE-918": "Подделка запросов сервером (SSRF)",
     "CWE-942": "Слишком открытый CORS",
     "CWE-1104": "Уязвимая сторонняя библиотека",
+    "CWE-158": "Нейтрализация null-byte (обход фильтра)",
+    "CWE-943": "Инъекция в запрос NoSQL-БД",
 }
 OWASP_API_RU = {
     "API1": "Нарушение авторизации на уровне объекта (BOLA)",

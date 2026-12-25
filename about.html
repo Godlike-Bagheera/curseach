@@ -778,7 +778,7 @@ chmod +x run.sh
         <section id="checks">
             <div class="section-title"><span class="num">05</span> Проверки сканера</div>
             <!-- CHECKS:START -->
-            <p>Всего реализовано <strong>34 проверок</strong>. Список генерируется из <code>CHECK_METADATA</code> + <code>descriptions.py</code> (<code>scripts/gen_about.py</code>) — единый источник с /vulns и отчётами.</p>
+            <p>Всего реализовано <strong>36 проверок</strong>. Список генерируется из <code>CHECK_METADATA</code> + <code>descriptions.py</code> (<code>scripts/gen_about.py</code>) — единый источник с /vulns и отчётами.</p>
 
             <table class="data-table">
                 <thead>
@@ -795,6 +795,12 @@ chmod +x run.sh
                         <td class="level-cell">CRITICAL</td>
                         <td>CWE-89, API8:2023</td>
                         <td>Сайт хранит данные (аккаунты, заказы, пароли) в базе данных и разговаривает с ней на языке запросов SQL. Если сайт без проверки вставляет текст посетителя прямо в такой запрос, злоумышленник может «дописать» свою команду — и база её выполнит.</td>
+                    </tr>
+                    <tr>
+                        <td><b>NoSQL-инъекция</b><br><code>check_nosqli</code><br><code>NoSQL Injection</code></td>
+                        <td class="level-cell">CRITICAL</td>
+                        <td>CWE-943, API8:2023</td>
+                        <td>Некоторые базы данных (NoSQL) принимают запросы не на SQL, а на языке вроде JavaScript. Если сайт вставляет текст посетителя прямо в такой запрос без проверки, злоумышленник может «дописать» своё условие — и база вернёт всё подряд вместо одной записи.</td>
                     </tr>
                     <tr>
                         <td><b>Отражённый XSS</b><br><code>check_xss</code><br><code>Reflected XSS</code></td>
@@ -957,6 +963,12 @@ chmod +x run.sh
                         <td class="level-cell">HIGH</td>
                         <td>CWE-22, API8:2023</td>
                         <td>Параметр запроса (file/path/page…) подставляется в путь к файлу без проверки. Payload ../../etc/passwd заставляет сервер прочитать произвольный файл за пределами разрешённой папки.</td>
+                    </tr>
+                    <tr>
+                        <td><b>Null-byte обход фильтра файлов</b><br><code>check_null_byte</code><br><code>Null Byte Injection</code></td>
+                        <td class="level-cell">HIGH</td>
+                        <td>CWE-158, CWE-22, API8:2023</td>
+                        <td>Сервер проверяет расширение файла («.bak отдавать нельзя»), но из-за ошибки двойного декодирования URL символ %00 (null-byte) обрезает имя файла для проверки. В итоге запрещённый файл всё равно скачивается.</td>
                     </tr>
                     <tr>
                         <td><b>Открытый редирект</b><br><code>check_open_redirect</code><br><code>Open Redirect</code></td>

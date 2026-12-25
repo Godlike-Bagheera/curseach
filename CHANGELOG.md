@@ -1,5 +1,21 @@
 # Changelog
 
+## Juice Shop: расширенное покрытие (36 проверок)
+- Профиль OWASP Juice Shop расширен с 14 до 36 эндпоинтов (39 методов, ≤40 поверхностей):
+  admin-config/version, order-history, Users/Products/Challenges/Feedbacks, security-question,
+  reset-password, reviews, captcha, wallet/memories/deluxe, Cards/Addresss/BasketItems/Complaints, redirect и др.
+- Новые проверки: `check_nosqli` (NoSQL-инъекция в MarsDB `$where`, CRITICAL) и
+  `check_null_byte` (null-byte обход фильтра файлов + OSV по `package.json.bak`, HIGH). Итого 36 проверок.
+- `start.py`: `_ensure_postgres()` поднимает контейнер `curseach-pg` при недоступной локальной БД;
+  браузер не открывается, если серверы не стартовали.
+- `security.py`: одноуровневые DNS-имена (`juice`, `db`) больше не отклоняются как «некорректный хост».
+- Профиль `change-password`: безопасные параметры `current/new/repeat` (`new≠repeat`) — скан не меняет пароль аккаунта.
+- IDOR: добавлен `basket`, `whoami/order-history`, cookie warm-up и пропуск публичных эндпоинтов (без FP на track-order).
+- Утечки данных: массовое раскрытие email и избыточные поля (`?fields=password` → хеш пароля).
+- Скрытые пути: `/ftp`, `/api-docs`, `/encryptionkeys`, `/support/logs` (`Accept: text/html` для serve-index).
+- `compose.yaml`: сервис `juice` (`bkimminich/juice-shop`) в одной сети + `extra_hosts host.docker.internal`.
+- `about.html` перегенерирован (36 проверок); обновлены README/COVERAGE; новые тесты `tests/test_juice_coverage.py`.
+
 ## Аудит (проход 1): логика бэкенда, планировщик, отчёты, точность проверок
 - Исправлен баг профилей авторизации: `form_fields` из БД терялись (JSON-объект
   отбрасывался list-парсером) — form-логин по сохранённому профилю шёл без кастомных полей.

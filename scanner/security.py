@@ -165,9 +165,11 @@ def validate_target_url(url: str) -> str | None:
     if ssrf_err:
         return ssrf_err
 
-    allowed_plain = ("localhost", "127.0.0.1")
-    if "." not in host_lower and host_lower not in allowed_plain:
-        return f"Некорректный хост: {host}"
+    # Одноуровневые имена — валидные DNS-имена (сервисы docker-compose: juice, db).
+    # SSRF-проверка выше уже разрешила имя и проверила IP.
+    if "." not in host_lower and host_lower not in ("localhost", "127.0.0.1"):
+        if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", host_lower):
+            return f"Некорректный хост: {host}"
 
     return None
 

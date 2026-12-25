@@ -11,12 +11,14 @@ Chromium скачивается автоматически при первом �
 
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
 import threading
 import time
 import webbrowser
+from urllib.parse import urlparse
 
 REPO_ROOT = os.path.dirname(os.path.abspath(__file__))
 REQ_FILE = os.path.join(REPO_ROOT, "requirements.txt")
@@ -191,11 +193,75 @@ def _free_port(preferred):
     raise RuntimeError("не нашёл свободный порт")
 
 
+def _ensure_postgres():
+    """Гарантирует доступный PostgreSQL ДО импорта приложений.
+
+    Без БД lifespan сканера падает и uvicorn завершается, но браузер всё равно
+    открывался («не удаётся подключиться к 127.0.0.1»). Теперь: если БД на
+    localhost недоступна и есть docker — поднимаем контейнер curseach-pg и ждём
+    готовности; иначе печатаем понятную инструкцию и завершаем процесс.
+    """
+    dsn = os.environ.get("DATABASE_URL", "postgresql://curseach:curseach@localhost:5432/curseach")
+    try:
+        import psycopg2
+    except ImportError:
+        print("\033[31m[start] psycopg2 не установлен — запустите start.py без --skip-install.\033[0m")
+        raise SystemExit(1)
+    try:
+        host = (urlparse(dsn).hostname or "localhost").lower()
+    except ValueError:
+        host = "localhost"
+
+    def _ok(timeout=3):
+        try:
+            conn = psycopg2.connect(dsn, connect_timeout=timeout)
+            conn.close()
+            return True
+        except Exception:
+            return False
+
+    if _ok():
+        return
+
+    if host in ("localhost", "127.0.0.1", "::1") and shutil.which("docker"):
+        print("[start] PostgreSQL недоступен — поднимаю контейнер curseach-pg (postgres:16-alpine)...")
+        res = subprocess.run(
+            [
+                "docker", "run", "-d", "--name", "curseach-pg", "-p", "5432:5432",
+                "-e", "POSTGRES_USER=curseach", "-e", "POSTGRES_PASSWORD=curseach",
+                "-e", "POSTGRES_DB=curseach",
+                "-v", "curseach_pgdata:/var/lib/postgresql/data", "postgres:16-alpine",
+            ],
+            capture_output=True, text=True,
+        )
+        if res.returncode != 0:
+            subprocess.run(["docker", "start", "curseach-pg"], capture_output=True, text=True)
+        for _ in range(60):
+            if _ok():
+                print("[start] PostgreSQL готов.")
+                return
+            time.sleep(1)
+        print("\033[31m[start] PostgreSQL не поднялся за 60с. Проверьте: docker ps / docker logs curseach-pg\033[0m")
+        raise SystemExit(1)
+
+    print("\033[31m[start] PostgreSQL недоступен по адресу:\033[0m " + dsn)
+    print("  Варианты запуска:")
+    print("  1) Docker (проще всего): docker compose up -d --build  (поднимет db + сканер + Juice Shop)")
+    print("  2) Отдельный контейнер БД:")
+    print("     docker run -d --name curseach-pg -p 5432:5432 \\")
+    print("       -e POSTGRES_USER=curseach -e POSTGRES_PASSWORD=curseach -e POSTGRES_DB=curseach \\")
+    print("       -v curseach_pgdata:/var/lib/postgresql/data postgres:16-alpine")
+    print("  3) Готовая БД: DATABASE_URL=postgresql://user:pass@host:5432/db python start.py")
+    raise SystemExit(1)
+
+
 def main():
     args = sys.argv[1:]
     if "--skip-install" not in args:
         ensure_dependencies()
         ensure_playwright()
+
+    _ensure_postgres()
 
     import uvicorn
 
@@ -223,6 +289,11 @@ def main():
             if s.started:
                 break
             time.sleep(0.1)
+
+    if not all(s.started for s in servers):
+        print("\n\033[31m[start] Сервисы не поднялись (чаще всего — недоступен PostgreSQL).\033[0m")
+        print("  Проверьте DATABASE_URL и доступность БД. Браузер не открываю.")
+        raise SystemExit(1)
 
     url = f"http://{'127.0.0.1' if web_host == '0.0.0.0' else web_host}:{web_port}"
     print("\n\033[32m=== DevSecOps Scanner запущен ===\033[0m")

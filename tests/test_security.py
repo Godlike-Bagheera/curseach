@@ -18,8 +18,14 @@ def test_validate_target_url_basic():
     assert security.validate_target_url("http://localhost:8000") is None
 
 
-def test_validate_target_url_no_dot_host():
-    assert security.validate_target_url("http://somehost") is not None
+def test_validate_target_url_no_dot_host(monkeypatch):
+    # Одноуровневые DNS-имена (сервисы docker-compose: juice, db) — валидные имена.
+    monkeypatch.setattr(security, "SSRF_ALLOW_PRIVATE", True)
+    assert security.validate_target_url("http://juice:3000") is None
+    assert security.validate_target_url("http://db:5432") is None
+    # Невалидные имена (подчёркивание, дефис по краям) по-прежнему отклоняются.
+    assert security.validate_target_url("http://bad_host") is not None
+    assert security.validate_target_url("http://-bad") is not None
 
 
 def test_ssrf_metadata_always_blocked():

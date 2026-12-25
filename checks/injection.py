@@ -217,6 +217,9 @@ _ERR_LEAK_MARKERS = (
     "org.hibernate",
     "java.lang.",
     "system.data.sqlclient",
+    "sqlite_error",
+    "sequelizedatabaseerror",
+    "sequelize",
 )
 
 
@@ -247,6 +250,73 @@ async def check_error_leak(ctx: ScanContext, endpoints: list[str]) -> list[dict]
                         ev(r),
                         "high",
                         "Information Leak via Errors",
+                    )
+                ]
+        return []
+
+    results = await asyncio.gather(*(per_surface(s) for s in surfaces))
+    return [f for chunk in results for f in chunk]
+
+
+# ---------- NoSQL-инъекция (MarsDB $where, Juice Shop /rest/track-order/{id}) ----------
+_NOSQLI_PAYLOADS = ["' || true || '", "' || '1'=='1", "' || 1==1 || '"]
+
+
+def _count_json_items(r) -> int | None:
+    """Число элементов в JSON-ответе (список или обёртка data/items/results/orders/documents)."""
+    try:
+        data = r.json()
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if isinstance(data, list):
+        return len(data)
+    if isinstance(data, dict):
+        for key in ("data", "items", "results", "orders", "documents"):
+            v = data.get(key)
+            if isinstance(v, list):
+                return len(v)
+    return None
+
+
+async def check_nosqli(ctx: ScanContext, endpoints: list[str]) -> list[dict]:
+    """Дифференциал: базовое значение даёт 0–1 объект, JS-инъекция в $where — много.
+
+    Срабатывает, если >=2 payload возвращают count>=2 и count>baseline.
+    На SQL-эндпоинтах эти payload дают 500/пусто -> не срабатывают (без FP).
+    """
+    surfaces = build_surfaces(ctx, endpoints)
+
+    async def per_surface(s: Surface) -> list[dict]:
+        for kind, name in s.injectable:
+            r_base = await _probe_param(ctx, s, kind, name, "1")
+            if r_base is None or r_base.status_code != 200:
+                continue
+            baseline = _count_json_items(r_base)
+            if baseline is None:
+                continue
+            hits = 0
+            best = None
+            for payload in _NOSQLI_PAYLOADS:
+                r = await _probe_param(ctx, s, kind, name, payload)
+                if r is None or r.status_code != 200:
+                    continue
+                cnt = _count_json_items(r)
+                if cnt is not None and cnt >= 2 and cnt > baseline:
+                    hits += 1
+                    best = (payload, r, cnt)
+            if hits >= 2 and best is not None:
+                payload, r, cnt = best
+                return [
+                    _mk(
+                        s,
+                        kind,
+                        name,
+                        "CRITICAL",
+                        f"NoSQL-инъекция ($where): {kind}-параметр {name} — JS-payload возвращает "
+                        f"{cnt} объектов против {baseline} в baseline (payload: {payload})",
+                        ev(r),
+                        "high",
+                        "NoSQL Injection",
                     )
                 ]
         return []

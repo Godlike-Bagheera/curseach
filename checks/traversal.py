@@ -1,6 +1,10 @@
-"""Path Traversal / LFI и открытый редирект — инъекции в параметры запроса."""
+"""Path Traversal / LFI, открытый редирект и null-byte обход фильтра файлов."""
 
-from .base import ScanContext, _body, _is_auth_endpoint, ev
+import re
+from urllib.parse import unquote
+
+from .base import ScanContext, _body, _is_auth_endpoint, _is_spa_shell, _safe_get, ev
+from .data import _fixed_versions, _osv_lookup, _osv_severity, parse_package_json
 from .descriptions import get_vuln_info
 from .surface import build_surfaces, probe
 
@@ -97,6 +101,7 @@ _REDIRECT_PARAMS = {
     "forward",
     "continue",
     "rurl",
+    "to",
 }
 _EVIL = "https://evil.example/"
 
@@ -145,4 +150,113 @@ async def check_open_redirect(ctx: ScanContext, endpoints: list[str]) -> list[di
                         "evidence": ev(r),
                     }
                 )
+    return findings
+
+
+# ---------- Null-byte обход фильтра файлов (Juice Shop /ftp/*.bak%2500.md) ----------
+_NULLBYTE_DIRS = ("/ftp", "/uploads", "/files", "/backup", "/static", "/media")
+_NULLBYTE_SUFFIXES = ("%2500.md", "%2500.pdf", "%2500")
+
+
+def _listing_names(body: str) -> list[str]:
+    """Имена файлов из листинга serve-index (href), без каталогов и служебных ссылок."""
+    names: list[str] = []
+    for href in re.findall(r'href="([^"]+)"', body):
+        if href.endswith("/") or href.startswith(("?", "#")):
+            continue  # каталоги (в т.ч. "../") и якоря сортировки
+        name = unquote(href.split("?")[0].rstrip("/").split("/")[-1])
+        if not name or name in (".", ".."):
+            continue
+        if name not in names:
+            names.append(name)
+    return names
+
+
+async def check_null_byte(ctx: ScanContext, endpoints: list[str]) -> list[dict]:
+    """serve-index листинг + poison null byte: файл, отдающий 403 напрямую,
+    открывается с суффиксом %2500.md (двойное декодирование обрезает проверку расширения).
+
+    Для package.json.bak дополнительно парсим манифест и сверяем зависимости с OSV.
+    """
+    findings: list[dict] = []
+    for d in _NULLBYTE_DIRS:
+        r = await _safe_get(ctx.client, f"{ctx.target_url}{d}", headers={"Accept": "text/html"})
+        if r is None or r.status_code != 200:
+            continue
+        body = r.text or ""
+        low = body.lower()
+        if 'id="files"' not in low and "index of" not in low:
+            continue
+        if _is_spa_shell(body):
+            continue
+        for name in _listing_names(body)[:12]:
+            direct = await _safe_get(ctx.client, f"{ctx.target_url}{d}/{name}")
+            if direct is None or direct.status_code not in (400, 403, 404, 405):
+                continue
+            for suffix in _NULLBYTE_SUFFIXES:
+                rr = await _safe_get(ctx.client, f"{ctx.target_url}{d}/{name}{suffix}")
+                if rr is None or rr.status_code != 200:
+                    continue
+                txt = rr.text or ""
+                if _is_spa_shell(txt):
+                    continue
+                findings.append(
+                    {
+                        "level": "HIGH",
+                        "type": "Null Byte Injection",
+                        "endpoint": f"{d}/{name}",
+                        "method": "GET",
+                        "param": "path",
+                        "desc": (
+                            f"Null-byte обход фильтра: {d}/{name} напрямую отдаёт {direct.status_code}, "
+                            f"но с суффиксом {suffix} — HTTP 200 (poison null byte, двойное декодирование)"
+                        ),
+                        "confidence": "high",
+                        "details": get_vuln_info("Null Byte Injection"),
+                        "evidence": ev(rr),
+                    }
+                )
+                if "package.json" in name.lower():
+                    findings.append(
+                        {
+                            "level": "MEDIUM",
+                            "type": "Dependency Manifest Exposed",
+                            "endpoint": f"{d}/{name}",
+                            "method": "GET",
+                            "param": "path",
+                            "desc": f"Манифест зависимостей {d}/{name} доступен извне — раскрывает стек и версии библиотек",
+                            "details": get_vuln_info("Dependency Manifest Exposed"),
+                            "evidence": ev(rr),
+                        }
+                    )
+                    deps = [(n, v, "npm") for n, v in parse_package_json(txt)[:50]]
+                    pairs = await _osv_lookup(deps, cancel_event=ctx.cancel_event)
+                    for (n, v, eco), doc in pairs:
+                        level, score = _osv_severity(doc)
+                        vid = doc.get("id", "")
+                        aliases = doc.get("aliases") or []
+                        cves = [a for a in aliases if a.startswith("CVE-")]
+                        summary = (doc.get("summary") or doc.get("details") or "")[:140]
+                        findings.append(
+                            {
+                                "level": level,
+                                "type": "Vulnerable Dependency (OSV)",
+                                "endpoint": f"{d}/{name}",
+                                "method": "GET",
+                                "param": "path",
+                                "desc": f"{n}=={v}: {vid} ({', '.join(cves) if cves else vid}) — {summary}",
+                                "details": get_vuln_info("Vulnerable Dependency (OSV)"),
+                                "confidence": "high",
+                                "evidence": {
+                                    "osv_id": vid,
+                                    "aliases": aliases,
+                                    "package": n,
+                                    "version": v,
+                                    "ecosystem": eco,
+                                    "fixed": _fixed_versions(doc, n, eco),
+                                    "severity_score": score,
+                                },
+                            }
+                        )
+                break
     return findings

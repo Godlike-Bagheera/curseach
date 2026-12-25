@@ -80,8 +80,8 @@ UI: http://127.0.0.1:8001 (admin/admin). Заполни:
 Ожидаемый лог:
 ```
 [OK] Спека найдена: /api-docs/swagger-ui-init.js (1 путей)
-[ИНФО] Цель распознана: OWASP Juice Shop. Применён встроенный профиль (14 эндпоинтов).
-[OK] Найдено эндпоинтов: 15
+[ИНФО] Цель распознана: OWASP Juice Shop. Применён встроенный профиль (36 эндпоинтов).
+[OK] Найдено эндпоинтов: 37
 Аккаунт 1: OK
 Аккаунт 2: OK
 ```
@@ -118,7 +118,7 @@ SCA-манифест не отдаётся, stored XSS закрыт капчей
 [![Security Scan](https://github.com/Godlike-Bagheera/curseach/actions/workflows/security-scan.yml/badge.svg)](https://github.com/Godlike-Bagheera/curseach/actions/workflows/security-scan.yml)
 
 Учебный DAST-сканер безопасности API + намеренно уязвимая цель («Damn Vulnerable API»)
-в одном репозитории. Сканер читает OpenAPI-спеку цели и прогоняет **34 проверки**
+в одном репозитории. Сканер читает OpenAPI-спеку цели и прогоняет **36 проверок**
 (SQLi, XSS, IDOR/BOLA/BFLA, JWT alg=none, заголовки, TLS/сертификат, CORS, rate-limit,
 SCA через OSV.dev и др.), показывая live-логи по WebSocket и собирая отчёты
 HTML / PDF / CSV / XLSX / SARIF / ZIP — с **evidence (запрос/ответ), CWE и OWASP API Top 10**.
@@ -358,7 +358,7 @@ coverage, smoke-import. Отдельный workflow **Security Scan** скани
 - `main.py` — уязвимая цель (FastAPI), профиль уязвимостей рандомизируется на скан (или фиксируется seed-ом)
 - `scanner/` — веб-приложение сканера: `app`, `config`, `security` (anti-SSRF/сессии), `tasks` (движок),
   `reporting`, `pdf` (Playwright), `vuln_guide` (справочник `/vulns`), `routes/` (auth/scan/history/misc)
-- `checks/` — 16 файлов проверок (34 отдельных проверки) + поверхности атаки из OpenAPI (`surface.py`),
+- `checks/` — 16 файлов проверок (36 отдельных проверок) + поверхности атаки из OpenAPI (`surface.py`),
   описания и CWE/OWASP (`descriptions.py`)
 - `scripts/self_scan.py` — self-scan для CI (SARIF)
 - `templates/` — index, login, `vulns` (справочник), отчёты и диаграмма
@@ -381,7 +381,7 @@ coverage, smoke-import. Отдельный workflow **Security Scan** скани
 
 ## Покрытие проверок учебной целью
 
-Все 34 проверки демонстрируются на встроенной цели (кроме TLS — нужна https-цель).
+Все 36 проверок демонстрируются на встроенной цели (кроме TLS — нужна https-цель).
 Матрица «проверка ↔ эндпоинт ↔ условие»: [docs/COVERAGE.md](docs/COVERAGE.md).
 Демо-режим «всё включено»: заголовок `X-Scan-Seed: 0`.
 

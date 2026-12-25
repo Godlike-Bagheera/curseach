@@ -32,9 +32,17 @@ services:
       SCANNER_ADMIN_PASSWORD: "${SCANNER_ADMIN_PASSWORD:-admin}"
       SCANNER_GUEST_PASSWORD: "${SCANNER_GUEST_PASSWORD:-guest}"
       ALLOWED_HOSTS: "${ALLOWED_HOSTS:-127.0.0.1,localhost,::1,*.github.dev,*.githubcodespaces.app,*.preview.app.github.dev}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       db:
         condition: service_healthy
+    restart: unless-stopped
+
+  juice:
+    image: bkimminich/juice-shop:latest
+    ports:
+      - "3000:3000"
     restart: unless-stopped
 
 volumes:

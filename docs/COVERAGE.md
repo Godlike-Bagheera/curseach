@@ -1,6 +1,6 @@
 # Матрица покрытия: проверка ↔ учебная цель
 
-34 проверки сканера и то, чем они exercised на встроенной цели (`main.py`).
+36 проверок сканера и то, чем они exercised на встроенной цели (`main.py`).
 
 | Проверка | Эндпоинт цели | Условие |
 |---|---|---|
@@ -36,6 +36,8 @@
 | `check_graphql_introspection` | `/graphql` | всегда; интроспекция без auth |
 | `check_ssrf` | `/api/fetch-url` | профиль ssrf_enabled; симулированные internal/metadata |
 | `check_path_traversal` | `/api/file?name=` | всегда; симулированное чтение /etc/passwd |
+| `check_nosqli` | Juice Shop `/rest/track-order/{id}` | MarsDB `$where`; JS-инъекция возвращает все заказы (CRITICAL) |
+| `check_null_byte` | Juice Shop `/ftp/package.json.bak%2500.md` | serve-index + poison null byte: обход 403 + OSV по манифесту (HIGH) |
 | `check_open_redirect` | `/api/redirect?next=` | всегда; 302 на произвольный URL |
 | `check_cookie_flags` | `/api/session/login` | всегда; cookie без Secure/HttpOnly/SameSite |
 
@@ -49,3 +51,6 @@
   возвращает пусто (не падает).
 - Симулированные уязвимости (Command Injection, SSRF) **не выполняют** реальных
   опасных действий — вывод canned, безопасно для обучения.
+- `check_nosqli` и `check_null_byte` нацелены на **OWASP Juice Shop** (профиль цели),
+  а не на встроенную `main.py`: NoSQLi в `/rest/track-order/{id}` и null-byte обход `/ftp`.
+- Профиль Juice Shop — только карта из 36 эндпоинтов; находки добываются реальными запросами.

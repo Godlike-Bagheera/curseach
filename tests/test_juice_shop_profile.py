@@ -90,4 +90,4 @@ def test_profile_detection():
             return await detect_target_profile(c, "http://127.0.0.1:9")
 
     prof = asyncio.run(go())
-    assert prof and prof[0] == "OWASP Juice Shop" and len(prof[1]["paths"]) == 14
+    assert prof and prof[0] == "OWASP Juice Shop" and len(prof[1]["paths"]) == 36
